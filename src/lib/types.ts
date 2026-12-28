@@ -50,6 +50,40 @@ export interface DentistFeedback {
   createdAt: string;
 }
 
+export interface PatientAuthInfo {
+  username?: string;
+  requireLogin?: boolean;
+  hasPassword?: boolean;
+  passwordUpdatedAt?: string | null;
+}
+
+export interface ChecklistItem {
+  _id?: string;
+  id?: string;
+  label: string;
+  completed: boolean;
+  completedAt?: string | null;
+  createdAt?: string;
+}
+
+export interface FollowUpMessage {
+  _id?: string;
+  sender: 'dentist' | 'patient';
+  text: string;
+  createdAt: string;
+  read?: boolean;
+}
+
+export interface AnalyticsSummary {
+  total: number;
+  byStatus: Record<FollowUpStatus, number>;
+  overdueCount: number;
+  avgPainLevel: number | null;
+  responseRatePercent: number;
+  submissionsThisWeek: number;
+  activeWithLogin: number;
+}
+
 export interface FollowUp {
   _id: string;
   localPatientId?: string;
@@ -65,6 +99,9 @@ export interface FollowUp {
   baselinePhotos: BaselinePhoto[];
   submissions: FollowUpSubmission[];
   dentistFeedback: DentistFeedback[];
+  careChecklist?: ChecklistItem[];
+  messages?: FollowUpMessage[];
+  patientAuth?: PatientAuthInfo;
   magicToken?: string;
   magicLink?: string;
   magicTokenExpiresAt?: string;
@@ -93,6 +130,12 @@ export interface CreateFollowUpPayload {
   dueDate?: string | null;
   localPatientId?: string;
   baselinePhotos?: BaselinePhoto[];
+  patientAuth?: {
+    username: string;
+    password: string;
+    requireLogin?: boolean;
+  };
+  careChecklist?: string[];
 }
 
 export interface UpdateFollowUpStatusPayload {
@@ -100,6 +143,29 @@ export interface UpdateFollowUpStatusPayload {
   action?: FeedbackAction;
   message?: string;
   instructions?: string;
+}
+
+export interface UpdateCredentialsPayload {
+  username?: string;
+  password?: string;
+  requireLogin?: boolean;
+  generateNewPassword?: boolean;
+}
+
+export interface UpdateCredentialsResponse {
+  username: string;
+  requireLogin: boolean;
+  temporaryPassword?: string;
+  loginUrl: string;
+  whatsappUrl: string;
+  smsUrl: string;
+}
+
+export interface ChecklistActionPayload {
+  action: 'add' | 'toggle' | 'remove';
+  label?: string;
+  itemId?: string;
+  completed?: boolean;
 }
 
 export interface PortalFollowUp {
@@ -112,10 +178,47 @@ export interface PortalFollowUp {
   painScaleRequired: boolean;
   dueDate?: string | null;
   dentistFeedback: DentistFeedback[];
+  submissions?: FollowUpSubmission[];
+  careChecklist?: ChecklistItem[];
+  messages?: FollowUpMessage[];
+  patientAuth?: PatientAuthInfo;
+  magicToken?: string;
   submissionsCount?: number;
   lastSubmittedAt?: string | null;
   expiresAt?: string;
 }
+
+export type PortalResponse =
+  | {
+      requiresAuth: true;
+      usernameHint?: string;
+      patientName: string;
+      status: FollowUpStatus;
+    }
+  | {
+      requiresAuth: false;
+      followUp: PortalFollowUp;
+    };
+
+export interface PatientLoginResponse {
+  sessionToken: string;
+  username: string;
+  followUps: PortalFollowUp[];
+}
+
+export interface MyPortalFollowUpsResponse {
+  username: string;
+  followUps: PortalFollowUp[];
+}
+
+export const CARE_CHECKLIST_PRESETS = [
+  'Take prescribed medication',
+  'Gentle salt water rinse (2x/day)',
+  'Brush gently around the area',
+  'Soft foods only today',
+  'Apply ice pack if swollen',
+  'Avoid hot drinks & smoking',
+];
 
 export const ALL_DENTAL_ANGLES: DentalAngle[] = [
   'frontal',

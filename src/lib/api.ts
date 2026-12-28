@@ -1,12 +1,67 @@
 import type {
+  AnalyticsSummary,
+  ChecklistActionPayload,
+  ChecklistItem,
   CreateFollowUpPayload,
   FollowUp,
+  FollowUpMessage,
   FollowUpStatus,
   FollowUpSubmission,
   HealthResponse,
+  MyPortalFollowUpsResponse,
+  PatientLoginResponse,
   PortalFollowUp,
+  PortalResponse,
+  UpdateCredentialsPayload,
+  UpdateCredentialsResponse,
   UpdateFollowUpStatusPayload,
 } from './types';
+
+export const PATIENT_SESSION_TOKEN_KEY = 'suivi_patient_session_token';
+export const PATIENT_SESSION_USERNAME_KEY = 'suivi_patient_username';
+
+export function getPatientSessionToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(PATIENT_SESSION_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getPatientSessionUsername(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(PATIENT_SESSION_USERNAME_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setPatientSession(token: string, username: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PATIENT_SESSION_TOKEN_KEY, token);
+    window.localStorage.setItem(PATIENT_SESSION_USERNAME_KEY, username);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearPatientSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(PATIENT_SESSION_TOKEN_KEY);
+    window.localStorage.removeItem(PATIENT_SESSION_USERNAME_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getPatientSessionHeaders(): Record<string, string> {
+  const token = getPatientSessionToken();
+  return token ? { 'x-patient-session': token } : {};
+}
 
 export function getApiBaseUrl(): string {
   const envUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -84,6 +139,10 @@ export async function getHealth(): Promise<HealthResponse> {
   return request<HealthResponse>('/api/health');
 }
 
+export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
+  return request<AnalyticsSummary>('/api/follow-ups/analytics/summary');
+}
+
 export async function listFollowUps(params?: {
   status?: FollowUpStatus | 'all';
   search?: string;
@@ -142,6 +201,45 @@ export async function updateFollowUpStatus(
   return data as FollowUp;
 }
 
+export async function updateFollowUpCredentials(
+  id: string,
+  payload: UpdateCredentialsPayload,
+): Promise<UpdateCredentialsResponse> {
+  return request<UpdateCredentialsResponse>(
+    `/api/follow-ups/${encodeURIComponent(id)}/credentials`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function sendDentistMessage(
+  id: string,
+  text: string,
+): Promise<{ message: FollowUpMessage; messages: FollowUpMessage[] }> {
+  return request<{ message: FollowUpMessage; messages: FollowUpMessage[] }>(
+    `/api/follow-ups/${encodeURIComponent(id)}/messages`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    },
+  );
+}
+
+export async function updateFollowUpChecklist(
+  id: string,
+  payload: ChecklistActionPayload,
+): Promise<{ careChecklist: ChecklistItem[] }> {
+  return request<{ careChecklist: ChecklistItem[] }>(
+    `/api/follow-ups/${encodeURIComponent(id)}/checklist`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
 export async function regenerateFollowUpLink(
   id: string,
 ): Promise<{ followUp?: FollowUp; magicToken?: string; magicLink?: string; expiresAt?: string }> {
@@ -156,14 +254,53 @@ export async function deleteFollowUp(id: string): Promise<{ deleted?: boolean; m
   });
 }
 
-export async function getPortalFollowUp(token: string): Promise<PortalFollowUp> {
-  const data = await request<PortalFollowUp | { followUp: PortalFollowUp }>(
-    `/api/portal/${encodeURIComponent(token)}`,
-  );
-  if (data && typeof data === 'object' && 'followUp' in data && data.followUp) {
-    return data.followUp;
+export async function patientLogin(
+  username: string,
+  password: string,
+): Promise<PatientLoginResponse> {
+  const res = await request<PatientLoginResponse>('/api/portal/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  if (res.sessionToken) {
+    setPatientSession(res.sessionToken, res.username || username);
   }
-  return data as PortalFollowUp;
+  return res;
+}
+
+export async function getMyPortalFollowUps(): Promise<MyPortalFollowUpsResponse> {
+  return request<MyPortalFollowUpsResponse>('/api/portal/me/follow-ups', {
+    headers: getPatientSessionHeaders(),
+  });
+}
+
+export async function getPortalFollowUp(token: string): Promise<PortalResponse> {
+  const data = await request<PortalResponse | PortalFollowUp>(
+    `/api/portal/${encodeURIComponent(token)}`,
+    {
+      headers: getPatientSessionHeaders(),
+    },
+  );
+
+  if (data && typeof data === 'object' && 'requiresAuth' in data) {
+    if (data.requiresAuth) {
+      return {
+        requiresAuth: true,
+        usernameHint: data.usernameHint,
+        patientName: data.patientName,
+        status: data.status,
+      };
+    }
+    return {
+      requiresAuth: false,
+      followUp: data.followUp,
+    };
+  }
+
+  return {
+    requiresAuth: false,
+    followUp: data as PortalFollowUp,
+  };
 }
 
 export async function submitPortalFollowUp(
@@ -177,6 +314,36 @@ export async function submitPortalFollowUp(
 }> {
   return request(`/api/portal/${encodeURIComponent(token)}/submit`, {
     method: 'POST',
+    headers: getPatientSessionHeaders(),
     body: formData,
   });
+}
+
+export async function sendPatientMessage(
+  token: string,
+  text: string,
+): Promise<{ message: FollowUpMessage; messages: FollowUpMessage[] }> {
+  return request<{ message: FollowUpMessage; messages: FollowUpMessage[] }>(
+    `/api/portal/${encodeURIComponent(token)}/messages`,
+    {
+      method: 'POST',
+      headers: getPatientSessionHeaders(),
+      body: JSON.stringify({ text }),
+    },
+  );
+}
+
+export async function togglePatientChecklistItem(
+  token: string,
+  itemId: string,
+  completed: boolean,
+): Promise<{ careChecklist: ChecklistItem[] }> {
+  return request<{ careChecklist: ChecklistItem[] }>(
+    `/api/portal/${encodeURIComponent(token)}/checklist/${encodeURIComponent(itemId)}`,
+    {
+      method: 'PATCH',
+      headers: getPatientSessionHeaders(),
+      body: JSON.stringify({ completed }),
+    },
+  );
 }

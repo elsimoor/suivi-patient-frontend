@@ -3,7 +3,17 @@
 import React, { useState } from 'react';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Check, Copy, ExternalLink, MessageCircle, Sparkles } from 'lucide-react';
+import {
+  Check,
+  CheckSquare,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  MessageCircle,
+  Plus,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -12,6 +22,7 @@ import { createFollowUp } from '@/lib/api';
 import {
   ALL_DENTAL_ANGLES,
   ANGLE_META,
+  CARE_CHECKLIST_PRESETS,
   type DentalAngle,
   type FollowUp,
 } from '@/lib/types';
@@ -41,6 +52,15 @@ interface CreateFollowUpModalProps {
   onCreated: (followUp: FollowUp) => void;
 }
 
+function generatePassword(length = 8): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  let result = '';
+  for (let i = 0; i < length; i += 1) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+}
+
 export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUpModalProps) {
   const [patientName, setPatientName] = useState('');
   const [patientPhone, setPatientPhone] = useState('');
@@ -52,10 +72,25 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
   const [requestedAngles, setRequestedAngles] = useState<DentalAngle[]>(['frontal', 'lower_occlusal']);
   const [requireVideo, setRequireVideo] = useState(false);
   const [painScaleRequired, setPainScaleRequired] = useState(true);
+
+  // Optional patient login credentials
+  const [enableLogin, setEnableLogin] = useState(false);
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  // Care checklist presets
+  const [checklistItems, setChecklistItems] = useState<string[]>([]);
+  const [customChecklistTask, setCustomChecklistTask] = useState('');
+
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [createdFollowUp, setCreatedFollowUp] = useState<FollowUp | null>(null);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    username: string;
+    password: string;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedCreds, setCopiedCreds] = useState(false);
 
   const resetForm = () => {
     setPatientName('');
@@ -68,9 +103,16 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
     setRequestedAngles(['frontal', 'lower_occlusal']);
     setRequireVideo(false);
     setPainScaleRequired(true);
+    setEnableLogin(false);
+    setLoginUsername('');
+    setLoginPassword('');
+    setChecklistItems([]);
+    setCustomChecklistTask('');
     setErrors({});
     setCreatedFollowUp(null);
+    setCreatedCredentials(null);
     setCopied(false);
+    setCopiedCreds(false);
   };
 
   const handleClose = () => {
@@ -82,6 +124,36 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
     setRequestedAngles((prev) =>
       prev.includes(angle) ? prev.filter((a) => a !== angle) : [...prev, angle],
     );
+  };
+
+  const toggleChecklistPreset = (label: string) => {
+    setChecklistItems((prev) =>
+      prev.includes(label) ? prev.filter((i) => i !== label) : [...prev, label],
+    );
+  };
+
+  const handleAddCustomTask = () => {
+    const trimmed = customChecklistTask.trim();
+    if (!trimmed) return;
+    if (!checklistItems.includes(trimmed)) {
+      setChecklistItems((prev) => [...prev, trimmed]);
+    }
+    setCustomChecklistTask('');
+  };
+
+  const handleAutoGenerateCreds = () => {
+    const baseUser =
+      loginUsername.trim() ||
+      patientEmail.trim() ||
+      patientPhone.trim() ||
+      patientName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '.')
+        .replace(/^\.+|\.+$/g, '') ||
+      `patient${Math.floor(100 + Math.random() * 900)}`;
+    setLoginUsername(baseUser);
+    setLoginPassword(generatePassword(8));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -109,8 +181,24 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
       return;
     }
 
+    if (enableLogin && (!loginUsername.trim() || !loginPassword.trim())) {
+      setErrors({
+        patientAuth: 'Enter both a username and password, or click Auto-Generate.',
+      });
+      return;
+    }
+
     try {
       setSubmitting(true);
+      const authPayload =
+        enableLogin && loginUsername.trim() && loginPassword.trim()
+          ? {
+              username: loginUsername.trim(),
+              password: loginPassword.trim(),
+              requireLogin: true,
+            }
+          : undefined;
+
       const created = await createFollowUp({
         patientName: parsed.data.patientName,
         patientPhone: parsed.data.patientPhone || undefined,
@@ -120,10 +208,18 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
         requireVideo: parsed.data.requireVideo,
         painScaleRequired: parsed.data.painScaleRequired,
         dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate).toISOString() : null,
+        patientAuth: authPayload,
+        careChecklist: checklistItems.length > 0 ? checklistItems : undefined,
       });
       setCreatedFollowUp(created);
+      if (authPayload) {
+        setCreatedCredentials({
+          username: authPayload.username,
+          password: authPayload.password,
+        });
+      }
       onCreated(created);
-      toast.success('Follow-up created and magic link generated');
+      toast.success('Follow-up created and ready to share');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create follow-up';
       toast.error(message);
@@ -135,6 +231,9 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
   const generatedLink = createdFollowUp
     ? buildMagicPortalUrl(createdFollowUp.magicToken, createdFollowUp.magicLink)
     : '';
+
+  const loginPortalUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}/portal/login` : '/portal/login';
 
   const handleCopy = async () => {
     if (!generatedLink) return;
@@ -148,6 +247,31 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
     }
   };
 
+  const handleCopyCredentials = async () => {
+    if (!createdCredentials) return;
+    const text = `Dental Follow-Up Login\nURL: ${loginPortalUrl}\nUsername: ${createdCredentials.username}\nPassword: ${createdCredentials.password}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCreds(true);
+      toast.success('Login credentials copied');
+      setTimeout(() => setCopiedCreds(false), 2000);
+    } catch {
+      toast.error('Could not copy credentials');
+    }
+  };
+
+  const whatsAppShareUrl = (() => {
+    if (!createdFollowUp) return '#';
+    if (createdCredentials) {
+      const digits = (createdFollowUp.patientPhone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
+      const msg = `Hello ${createdFollowUp.patientName}, here is your dental follow-up portal:\nLink: ${generatedLink}\nLogin: ${loginPortalUrl}\nUsername: ${createdCredentials.username}\nPassword: ${createdCredentials.password}`;
+      return digits
+        ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    }
+    return buildWhatsAppUrl(createdFollowUp.patientPhone, createdFollowUp.patientName, generatedLink);
+  })();
+
   return (
     <Modal
       open={open}
@@ -156,8 +280,10 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
       title={createdFollowUp ? 'Follow-Up Ready to Share' : 'New Follow-Up Request'}
       description={
         createdFollowUp
-          ? 'Send this private link to your patient — no account or app download required.'
-          : 'Create a cloud remote follow-up and generate an instant magic portal link.'
+          ? createdCredentials
+            ? 'Send this link and login credentials to your patient.'
+            : 'Send this private link to your patient — no account or app download required.'
+          : 'Create a cloud remote follow-up with optional patient login and care checklist.'
       }
     >
       {createdFollowUp ? (
@@ -176,6 +302,7 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
                   {createdFollowUp.requestedAngles.length === 1 ? '' : 's'} requested
                   {createdFollowUp.requireVideo ? ' · Short video enabled' : ''}
                   {createdFollowUp.painScaleRequired ? ' · Pain scale enabled' : ''}
+                  {checklistItems.length > 0 ? ` · ${checklistItems.length} checklist tasks` : ''}
                 </p>
               </div>
             </div>
@@ -194,9 +321,49 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
             </div>
           </div>
 
+          {createdCredentials && (
+            <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-800/70 dark:bg-sky-950/40">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-800 dark:text-sky-300">
+                  <KeyRound className="h-3.5 w-3.5" />
+                  Patient Login Credentials
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={copiedCreds ? 'teal' : 'outline'}
+                  onClick={handleCopyCredentials}
+                >
+                  {copiedCreds ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedCreds ? 'Copied' : 'Copy All'}
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                <div className="rounded-xl border border-border bg-surface px-3 py-2">
+                  <p className="text-[10px] font-medium uppercase text-muted-foreground">Username</p>
+                  <p className="mt-0.5 font-mono font-semibold text-foreground">
+                    {createdCredentials.username}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface px-3 py-2">
+                  <p className="text-[10px] font-medium uppercase text-muted-foreground">Password</p>
+                  <p className="mt-0.5 font-mono font-semibold text-foreground">
+                    {createdCredentials.password}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface px-3 py-2 sm:col-span-2">
+                  <p className="text-[10px] font-medium uppercase text-muted-foreground">Login URL</p>
+                  <p className="mt-0.5 truncate font-mono text-sky-700 dark:text-sky-300">
+                    {loginPortalUrl}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <a
-              href={buildWhatsAppUrl(createdFollowUp.patientPhone, createdFollowUp.patientName, generatedLink)}
+              href={whatsAppShareUrl}
               target="_blank"
               rel="noreferrer"
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
@@ -311,6 +478,123 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
               rows={3}
               placeholder="Explain what you'd like to check or lighting tips..."
             />
+          </div>
+
+          {/* Care Checklist Presets */}
+          <div className="rounded-2xl border border-border bg-surface-muted/30 p-4">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
+                <CheckSquare className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                Care Checklist
+                <span className="text-xs font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <span className="text-xs text-muted-foreground">{checklistItems.length} selected</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {CARE_CHECKLIST_PRESETS.map((preset) => {
+                const active = checklistItems.includes(preset);
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => toggleChecklistPreset(preset)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                      active
+                        ? 'border-teal-500 bg-teal-50 text-teal-800 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-200'
+                        : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {active && <Check className="h-3 w-3" />}
+                    {preset}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-2.5 flex gap-2">
+              <Input
+                value={customChecklistTask}
+                onChange={(e) => setCustomChecklistTask(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomTask();
+                  }
+                }}
+                placeholder="Add a custom recovery task..."
+                className="h-9 text-xs"
+              />
+              <Button type="button" size="sm" variant="outline" onClick={handleAddCustomTask}>
+                <Plus className="h-3.5 w-3.5" />
+                Add
+              </Button>
+            </div>
+          </div>
+
+          {/* Optional Patient Login Credentials */}
+          <div className="rounded-2xl border border-border bg-surface-muted/30 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={enableLogin}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setEnableLogin(checked);
+                    if (checked && !loginPassword) {
+                      handleAutoGenerateCreds();
+                    }
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                />
+                <KeyRound className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                Protect with Patient Login Credentials
+              </label>
+
+              {enableLogin && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleAutoGenerateCreds}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Auto-Generate
+                </Button>
+              )}
+            </div>
+
+            {enableLogin && (
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                    Username
+                  </label>
+                  <Input
+                    value={loginUsername}
+                    onChange={(e) => setLoginUsername(e.target.value)}
+                    placeholder="e.g. sarah.benali"
+                    className="h-9 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                    Password
+                  </label>
+                  <Input
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Temporary password"
+                    className="h-9 font-mono text-xs"
+                  />
+                </div>
+                {errors.patientAuth && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400 sm:col-span-2">
+                    {errors.patientAuth}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

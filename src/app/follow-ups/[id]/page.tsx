@@ -10,16 +10,21 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  CheckSquare,
   Copy,
   ExternalLink,
+  KeyRound,
+  Lock,
   Mail,
   MessageCircle,
   MessageSquare,
   Phone,
+  Plus,
   RefreshCw,
   RotateCcw,
   Send,
   Smartphone,
+  Square,
   Trash2,
   Video,
   X,
@@ -31,14 +36,24 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ComparisonViewer } from '@/components/ComparisonViewer';
+import { PainTrendChart } from '@/components/PainTrendChart';
 import {
   deleteFollowUp,
   getFollowUp,
   getMediaUrl,
   regenerateFollowUpLink,
+  sendDentistMessage,
+  updateFollowUpChecklist,
+  updateFollowUpCredentials,
   updateFollowUpStatus,
 } from '@/lib/api';
-import { getAngleLabel, type FollowUp, type FeedbackAction } from '@/lib/types';
+import {
+  getAngleLabel,
+  type ChecklistItem,
+  type FeedbackAction,
+  type FollowUp,
+  type FollowUpMessage,
+} from '@/lib/types';
 import {
   buildMagicPortalUrl,
   buildSmsUrl,
@@ -65,6 +80,26 @@ export default function FollowUpDetailPage() {
   const [updatedInstructions, setUpdatedInstructions] = useState('');
   const [actionLoading, setActionLoading] = useState<FeedbackAction | null>(null);
 
+  // Patient Login Credentials Manager
+  const [credUsername, setCredUsername] = useState('');
+  const [credLoading, setCredLoading] = useState(false);
+  const [tempPasswordInfo, setTempPasswordInfo] = useState<{
+    username: string;
+    temporaryPassword?: string;
+    loginUrl: string;
+    whatsappUrl: string;
+    smsUrl: string;
+  } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
+
+  // Care Checklist
+  const [newTaskLabel, setNewTaskLabel] = useState('');
+  const [checklistBusy, setChecklistBusy] = useState(false);
+
+  // Messaging Thread
+  const [chatText, setChatText] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
+
   // Lightbox state
   const [lightbox, setLightbox] = useState<{ url: string; label: string } | null>(null);
 
@@ -75,6 +110,7 @@ export default function FollowUpDetailPage() {
       const data = await getFollowUp(id);
       setFollowUp(data);
       setUpdatedInstructions(data.instructions || '');
+      setCredUsername(data.patientAuth?.username || data.patientEmail || data.patientPhone || '');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to load follow-up');
     } finally {
@@ -126,6 +162,159 @@ export default function FollowUpDetailPage() {
       toast.error(err instanceof Error ? err.message : 'Could not regenerate link');
     } finally {
       setRegenerating(false);
+    }
+  };
+
+  const handleToggleRequireLogin = async () => {
+    if (!followUp) return;
+    const nextRequire = !followUp.patientAuth?.requireLogin;
+    try {
+      setCredLoading(true);
+      const res = await updateFollowUpCredentials(followUp._id, {
+        username: credUsername.trim() || undefined,
+        requireLogin: nextRequire,
+      });
+      setFollowUp((prev) =>
+        prev
+          ? {
+              ...prev,
+              patientAuth: {
+                ...prev.patientAuth,
+                username: res.username,
+                requireLogin: res.requireLogin,
+                hasPassword: prev.patientAuth?.hasPassword || Boolean(res.temporaryPassword),
+              },
+            }
+          : prev,
+      );
+      setCredUsername(res.username);
+      if (res.temporaryPassword) {
+        setTempPasswordInfo(res);
+      }
+      toast.success(nextRequire ? 'Patient login required enabled' : 'Patient login gate disabled');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update login requirement');
+    } finally {
+      setCredLoading(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!followUp) return;
+    try {
+      setCredLoading(true);
+      const res = await updateFollowUpCredentials(followUp._id, {
+        username: credUsername.trim() || undefined,
+        generateNewPassword: true,
+      });
+      setFollowUp((prev) =>
+        prev
+          ? {
+              ...prev,
+              patientAuth: {
+                ...prev.patientAuth,
+                username: res.username,
+                requireLogin: res.requireLogin,
+                hasPassword: true,
+                passwordUpdatedAt: new Date().toISOString(),
+              },
+            }
+          : prev,
+      );
+      setCredUsername(res.username);
+      setTempPasswordInfo(res);
+      toast.success('New temporary password generated');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not generate new password');
+    } finally {
+      setCredLoading(false);
+    }
+  };
+
+  const handleCopyCredentials = async () => {
+    if (!followUp) return;
+    const loginUrl =
+      tempPasswordInfo?.loginUrl ||
+      (typeof window !== 'undefined' ? `${window.location.origin}/portal/login` : '/portal/login');
+    const uname = tempPasswordInfo?.username || followUp.patientAuth?.username || credUsername;
+    const pwdLine = tempPasswordInfo?.temporaryPassword
+      ? `\nPassword: ${tempPasswordInfo.temporaryPassword}`
+      : '';
+    const text = `Dental Follow-Up Portal\nLogin URL: ${loginUrl}\nUsername: ${uname}${pwdLine}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCreds(true);
+      toast.success('Credentials copied');
+      setTimeout(() => setCopiedCreds(false), 2000);
+    } catch {
+      toast.error('Failed to copy credentials');
+    }
+  };
+
+  const handleAddChecklistTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followUp || !newTaskLabel.trim()) return;
+    try {
+      setChecklistBusy(true);
+      const res = await updateFollowUpChecklist(followUp._id, {
+        action: 'add',
+        label: newTaskLabel.trim(),
+      });
+      setFollowUp((prev) => (prev ? { ...prev, careChecklist: res.careChecklist } : prev));
+      setNewTaskLabel('');
+      toast.success('Care task added');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add task');
+    } finally {
+      setChecklistBusy(false);
+    }
+  };
+
+  const handleToggleChecklistTask = async (item: ChecklistItem) => {
+    if (!followUp) return;
+    const itemId = item._id || item.id;
+    if (!itemId) return;
+    try {
+      const res = await updateFollowUpChecklist(followUp._id, {
+        action: 'toggle',
+        itemId,
+        completed: !item.completed,
+      });
+      setFollowUp((prev) => (prev ? { ...prev, careChecklist: res.careChecklist } : prev));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update task');
+    }
+  };
+
+  const handleRemoveChecklistTask = async (item: ChecklistItem) => {
+    if (!followUp) return;
+    const itemId = item._id || item.id;
+    if (!itemId) return;
+    try {
+      const res = await updateFollowUpChecklist(followUp._id, {
+        action: 'remove',
+        itemId,
+      });
+      setFollowUp((prev) => (prev ? { ...prev, careChecklist: res.careChecklist } : prev));
+      toast.success('Task removed');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not remove task');
+    }
+  };
+
+  const handleSendDentistMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followUp || !chatText.trim()) return;
+    try {
+      setSendingMsg(true);
+      const res = await sendDentistMessage(followUp._id, chatText.trim());
+      setFollowUp((prev) => (prev ? { ...prev, messages: res.messages } : prev));
+      setChatText('');
+      toast.success('Message sent to patient');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send message');
+    } finally {
+      setSendingMsg(false);
     }
   };
 
@@ -235,6 +424,10 @@ export default function FollowUpDetailPage() {
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
 
+  const checklist: ChecklistItem[] = followUp.careChecklist || [];
+  const completedTasks = checklist.filter((c) => c.completed).length;
+  const messages: FollowUpMessage[] = followUp.messages || [];
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       {/* Top breadcrumb */}
@@ -269,6 +462,12 @@ export default function FollowUpDetailPage() {
                   {followUp.patientName}
                 </h1>
                 <StatusBadge status={followUp.status} />
+                {followUp.patientAuth?.requireLogin && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-medium text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-300">
+                    <Lock className="h-3 w-3" />
+                    Login Required
+                  </span>
+                )}
               </div>
 
               <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
@@ -377,7 +576,7 @@ export default function FollowUpDetailPage() {
 
       {/* Main Layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Left 2 columns: Comparison Viewer + Submissions Timeline */}
+        {/* Left 2 columns: Comparison Viewer, Pain Trend Chart, Submissions Timeline */}
         <div className="space-y-6 lg:col-span-2">
           <Card>
             <CardHeader>
@@ -393,6 +592,21 @@ export default function FollowUpDetailPage() {
               />
             </CardContent>
           </Card>
+
+          {/* Pain Trend Chart */}
+          {sortedSubmissions.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Pain Level Trend</CardTitle>
+                <CardDescription>
+                  Patient-reported discomfort (1–10) tracked over time across submissions.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <PainTrendChart submissions={followUp.submissions || []} />
+              </CardContent>
+            </Card>
+          )}
 
           {/* Submissions Timeline */}
           <Card>
@@ -543,11 +757,279 @@ export default function FollowUpDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          {/* Dentist <-> Patient Messaging Thread Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                Patient Messaging Thread ({messages.length})
+              </CardTitle>
+              <CardDescription>
+                Reassure your patient, answer recovery questions, and keep clinical guidance in one place.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="max-h-80 space-y-2.5 overflow-y-auto rounded-2xl border border-border bg-surface-muted/25 p-3.5">
+                {messages.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-muted-foreground">
+                    No messages yet. Send a reassuring note to start the conversation.
+                  </p>
+                ) : (
+                  messages.map((msg, idx) => {
+                    const isDentist = msg.sender === 'dentist';
+                    return (
+                      <div
+                        key={msg._id || idx}
+                        className={cn('flex flex-col', isDentist ? 'items-end' : 'items-start')}
+                      >
+                        <div
+                          className={cn(
+                            'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm',
+                            isDentist
+                              ? 'rounded-br-md bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950'
+                              : 'rounded-bl-md border border-border bg-surface text-foreground',
+                          )}
+                        >
+                          <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                        </div>
+                        <span className="mt-1 px-1 text-[10px] text-muted-foreground">
+                          {isDentist ? 'You' : followUp.patientName.split(' ')[0]} ·{' '}
+                          {formatDate(msg.createdAt, true)}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <form onSubmit={handleSendDentistMessage} className="flex gap-2">
+                <Input
+                  value={chatText}
+                  onChange={(e) => setChatText(e.target.value)}
+                  placeholder="Write a reassuring clinical reply..."
+                  className="flex-1"
+                />
+                <Button type="submit" variant="primary" loading={sendingMsg}>
+                  <Send className="h-4 w-4" />
+                  Send
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
         </div>
 
-        {/* Right column: Dentist Action Panel & Feedback History */}
+        {/* Right column: Credentials, Care Checklist, Dentist Action Panel */}
         <div className="space-y-6">
-          <Card className="sticky top-24">
+          {/* Patient Login Credentials Manager Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <KeyRound className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                Patient Login Credentials
+              </CardTitle>
+              <CardDescription>
+                Manage optional password protection for the patient portal.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  Username
+                </label>
+                <Input
+                  value={credUsername}
+                  onChange={(e) => setCredUsername(e.target.value)}
+                  placeholder="e.g. patient.name or phone"
+                  className="h-9 font-mono text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-border bg-surface-muted/40 px-3 py-2.5">
+                <div className="pr-2">
+                  <p className="text-xs font-semibold text-foreground">Require Login</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Gate magic link with password
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(followUp.patientAuth?.requireLogin)}
+                  disabled={credLoading}
+                  onClick={handleToggleRequireLogin}
+                  className={cn(
+                    'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50',
+                    followUp.patientAuth?.requireLogin
+                      ? 'bg-teal-600 dark:bg-teal-500'
+                      : 'bg-slate-300 dark:bg-slate-700',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
+                      followUp.patientAuth?.requireLogin ? 'translate-x-6' : 'translate-x-1',
+                    )}
+                  />
+                </button>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={credLoading}
+                onClick={handleResetPassword}
+                className="w-full"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Reset / Generate New Password
+              </Button>
+
+              {tempPasswordInfo?.temporaryPassword && (
+                <div className="space-y-2 rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-xs dark:border-teal-800/70 dark:bg-teal-950/40">
+                  <p className="font-semibold text-teal-900 dark:text-teal-200">
+                    Temporary Password Ready
+                  </p>
+                  <div className="space-y-1 font-mono text-[11px]">
+                    <p>
+                      <span className="text-muted-foreground">User:</span>{' '}
+                      <strong className="text-foreground">{tempPasswordInfo.username}</strong>
+                    </p>
+                    <p>
+                      <span className="text-muted-foreground">Pass:</span>{' '}
+                      <strong className="text-foreground">{tempPasswordInfo.temporaryPassword}</strong>
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={copiedCreds ? 'teal' : 'secondary'}
+                  onClick={handleCopyCredentials}
+                  className="flex-1"
+                >
+                  {copiedCreds ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedCreds ? 'Copied' : 'Copy Creds'}
+                </Button>
+
+                {tempPasswordInfo?.whatsappUrl && (
+                  <a
+                    href={tempPasswordInfo.whatsappUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    WhatsApp
+                  </a>
+                )}
+              </div>
+
+              {followUp.patientAuth?.passwordUpdatedAt && (
+                <p className="text-[10px] text-muted-foreground">
+                  Password updated {formatDate(followUp.patientAuth.passwordUpdatedAt, true)}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Recovery Care Checklist Card */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <CheckSquare className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                  Care Checklist
+                </CardTitle>
+                <span className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+                  {completedTasks}/{checklist.length}
+                </span>
+              </div>
+              <CardDescription>
+                Assign daily recovery tasks synced live with the patient portal.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {checklist.length > 0 && (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                  <div
+                    className="h-full rounded-full bg-teal-500 transition-all"
+                    style={{
+                      width: `${Math.round((completedTasks / checklist.length) * 100)}%`,
+                    }}
+                  />
+                </div>
+              )}
+
+              {checklist.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No recovery tasks added yet.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {checklist.map((item, idx) => {
+                    const key = item._id || item.id || String(idx);
+                    return (
+                      <div
+                        key={key}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted/30 px-2.5 py-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleToggleChecklistTask(item)}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs"
+                        >
+                          {item.completed ? (
+                            <CheckSquare className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" />
+                          ) : (
+                            <Square className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          )}
+                          <span
+                            className={cn(
+                              'truncate',
+                              item.completed
+                                ? 'text-muted-foreground line-through'
+                                : 'text-foreground',
+                            )}
+                          >
+                            {item.label}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveChecklistTask(item)}
+                          aria-label={`Remove ${item.label}`}
+                          className="rounded-md p-1 text-muted-foreground hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <form onSubmit={handleAddChecklistTask} className="flex gap-2 pt-1">
+                <Input
+                  value={newTaskLabel}
+                  onChange={(e) => setNewTaskLabel(e.target.value)}
+                  placeholder="Add recovery task..."
+                  className="h-9 text-xs"
+                />
+                <Button type="submit" size="sm" variant="teal" loading={checklistBusy}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {/* Dentist Action Panel */}
+          <Card>
             <CardHeader>
               <CardTitle>Dentist Action Panel</CardTitle>
               <CardDescription>

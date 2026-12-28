@@ -19,7 +19,7 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-border/80 bg-surface/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-4">
-          <Link href="/" className="group flex items-center gap-3">
+          <Link href="/dashboard" className="group flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-600 to-teal-500 text-white shadow-soft transition-transform duration-200 group-hover:scale-105">
               <svg
                 viewBox="0 0 24 24"
@@ -50,10 +50,10 @@ export function Navbar() {
 
           <nav className="ml-4 hidden items-center gap-1 md:flex">
             <Link
-              href="/"
+              href="/dashboard"
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
-                pathname === '/'
+                pathname === '/dashboard'
                   ? 'bg-primary-soft text-primary'
                   : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
               )}
