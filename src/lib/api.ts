@@ -19,6 +19,46 @@ import type {
 
 export const PATIENT_SESSION_TOKEN_KEY = 'suivi_patient_session_token';
 export const PATIENT_SESSION_USERNAME_KEY = 'suivi_patient_username';
+export const DENTIST_SESSION_TOKEN_KEY = 'suivi_dentist_session_token';
+export const DENTIST_SESSION_EMAIL_KEY = 'suivi_dentist_email';
+
+export function getDentistSessionToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(DENTIST_SESSION_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getDentistSessionEmail(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(DENTIST_SESSION_EMAIL_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setDentistSession(token: string, email: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DENTIST_SESSION_TOKEN_KEY, token);
+    window.localStorage.setItem(DENTIST_SESSION_EMAIL_KEY, email);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearDentistSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(DENTIST_SESSION_TOKEN_KEY);
+    window.localStorage.removeItem(DENTIST_SESSION_EMAIL_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function getPatientSessionToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -104,6 +144,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!isFormData) {
     headers['Content-Type'] = 'application/json';
   }
+  const needsDentistAuth =
+    path.startsWith('/api/follow-ups') || path.startsWith('/api/auth/me');
+  if (needsDentistAuth) {
+    const dentistToken = getDentistSessionToken();
+    if (dentistToken) {
+      headers['Authorization'] = `Bearer ${dentistToken}`;
+    }
+  }
   if (init?.headers) {
     Object.assign(headers, init.headers);
   }
@@ -125,6 +173,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && needsDentistAuth) {
+      clearDentistSession();
+    }
     const errObj = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
     const msg =
       (errObj && (typeof errObj.error === 'string' ? errObj.error : typeof errObj.message === 'string' ? errObj.message : null)) ||
@@ -137,6 +188,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function getHealth(): Promise<HealthResponse> {
   return request<HealthResponse>('/api/health');
+}
+
+export async function dentistLogin(
+  email: string,
+  password: string
+): Promise<{ token: string; email: string }> {
+  const data = await request<{ token: string; email: string }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  setDentistSession(data.token, data.email);
+  return data;
+}
+
+export async function getDentistMe(): Promise<{ authenticated: boolean; email: string }> {
+  return request<{ authenticated: boolean; email: string }>('/api/auth/me');
 }
 
 export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {

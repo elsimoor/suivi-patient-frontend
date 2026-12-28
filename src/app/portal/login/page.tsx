@@ -257,10 +257,10 @@ export default function PatientLoginPage() {
             </p>
             <div className="mt-4 border-t border-border/70 pt-4 text-center">
               <Link
-                href="/dashboard"
+                href="/login"
                 className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
               >
-                Are you the dentist? Open Clinic Dashboard →
+                Are you the dentist? Sign in to Dashboard →
               </Link>
             </div>
           </motion.div>

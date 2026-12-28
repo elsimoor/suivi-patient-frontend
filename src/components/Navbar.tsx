@@ -1,19 +1,26 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Cloud, Moon, Sun, LayoutDashboard } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Cloud, Moon, Sun, LayoutDashboard, LogOut } from 'lucide-react';
+import { clearDentistSession } from '@/lib/api';
 import { useTheme } from './ThemeProvider';
 import { cn } from '@/lib/utils';
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme, toggleTheme, mounted } = useTheme();
 
-  // Hide navbar completely on patient portal routes for a minimal, zero-clutter experience
-  if (pathname?.startsWith('/portal')) {
+  // Hide navbar completely on patient portal and login routes for a clean experience
+  if (pathname?.startsWith('/portal') || pathname === '/login') {
     return null;
   }
+
+  const handleSignOut = () => {
+    clearDentistSession();
+    router.replace('/login');
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-surface/80 backdrop-blur-xl">
@@ -80,6 +87,14 @@ export function Navbar() {
             ) : (
               <Moon className="h-4 w-4 opacity-50" />
             )}
+          </button>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 dark:hover:border-rose-900"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </div>
