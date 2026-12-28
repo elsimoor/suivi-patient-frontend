@@ -105,6 +105,10 @@ export default function PatientLoginPage() {
         router.replace(nextPath);
         return;
       }
+      if (res.followUps?.length === 1 && res.followUps[0].magicToken) {
+        router.replace(`/portal/${res.followUps[0].magicToken}`);
+        return;
+      }
       setSessionUser(res.username || username.trim());
       setFollowUps(res.followUps || []);
     } catch (err) {
