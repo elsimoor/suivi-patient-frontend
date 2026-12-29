@@ -310,12 +310,12 @@ export default function PatientPortalPage() {
     const anglesMeta: string[] = [];
 
     photoEntries.forEach(([angle, entry]) => {
-      formData.append('photos', entry.file);
+      formData.append('media', entry.file);
       anglesMeta.push(angle);
     });
 
     if (videoFile) {
-      formData.append('video', videoFile.file);
+      formData.append('media', videoFile.file);
     }
 
     formData.append('angles', JSON.stringify(anglesMeta));
