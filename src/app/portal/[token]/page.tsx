@@ -853,6 +853,32 @@ export default function PatientPortalPage() {
                   </Button>
                 </div>
               </motion.div>
+            ) : portal.status === 'photos_received' ? (
+              <div className="rounded-3xl border border-sky-200 bg-surface p-7 text-center shadow-card dark:border-sky-800/70">
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+                  <Lock className="h-8 w-8" />
+                </div>
+                <h2 className="text-xl font-bold text-foreground">
+                  Photos Received — Under Dentist Review
+                </h2>
+                <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                  You have already submitted this check-in. New photo uploads are locked until your dentist reviews your photos and requests a retake or a new check-in round.
+                </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+                  <Button type="button" variant="outline" onClick={() => setActiveTab('history')}>
+                    <History className="h-4 w-4" />
+                    View Submitted Photos
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setActiveTab('checklist')}>
+                    <CheckSquare className="h-4 w-4" />
+                    Care Checklist
+                  </Button>
+                  <Button type="button" variant="teal" onClick={() => setActiveTab('messages')}>
+                    <MessageSquare className="h-4 w-4" />
+                    Message Dentist
+                  </Button>
+                </div>
+              </div>
             ) : portal.status === 'completed' ? (
               <div className="rounded-3xl border border-emerald-200 bg-surface p-7 text-center shadow-card dark:border-emerald-800/70">
                 <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
