@@ -35,6 +35,7 @@ import { AngleSilhouette } from '@/components/AngleSilhouette';
 import { PainTrendChart } from '@/components/PainTrendChart';
 import { PatientCameraModal } from '@/components/PatientCameraModal';
 import { PatientShell } from '@/components/PatientShell';
+import { clearPortalDraft, loadPortalDraft, savePortalDraft } from '@/lib/portalDraft';
 import {
   clearPatientSession,
   getMediaUrl,
@@ -145,6 +146,57 @@ export default function PatientPortalPage() {
   const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
 
   const progressTimerRef = useRef<number | null>(null);
+  const draftHydratedRef = useRef(false);
+
+  // Restore saved draft (photos, pain level, note) from IndexedDB on load/refresh
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    draftHydratedRef.current = false;
+
+    void loadPortalDraft(token).then((draft) => {
+      if (!active) return;
+      if (draft) {
+        if (typeof draft.painLevel === 'number') setPainLevel(draft.painLevel);
+        if (typeof draft.patientNote === 'string') setPatientNote(draft.patientNote);
+        if (draft.angles && Object.keys(draft.angles).length > 0) {
+          const restored: Record<string, SelectedAngleFile> = {};
+          for (const [angle, file] of Object.entries(draft.angles)) {
+            if (file instanceof Blob) {
+              restored[angle] = { file, previewUrl: URL.createObjectURL(file) };
+            }
+          }
+          setAngleFiles(restored);
+        }
+      }
+      draftHydratedRef.current = true;
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  // Persist draft automatically whenever photos, pain level, or note change
+  useEffect(() => {
+    if (!token || !draftHydratedRef.current || submittedSummary) return;
+    const angles: Record<string, File> = {};
+    for (const [angle, entry] of Object.entries(angleFiles)) {
+      angles[angle] = entry.file;
+    }
+    const isEmpty = Object.keys(angles).length === 0 && !patientNote.trim() && painLevel === 2;
+    if (isEmpty) {
+      void clearPortalDraft(token);
+      return;
+    }
+    void savePortalDraft({
+      token,
+      painLevel,
+      patientNote,
+      angles,
+      updatedAt: Date.now(),
+    });
+  }, [token, angleFiles, painLevel, patientNote, submittedSummary]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -337,6 +389,7 @@ export default function PatientPortalPage() {
 
       if (progressTimerRef.current) window.clearInterval(progressTimerRef.current);
       setUploadProgress(100);
+      await clearPortalDraft(token);
 
       setSubmittedSummary({
         photoCount: photoEntries.length,
