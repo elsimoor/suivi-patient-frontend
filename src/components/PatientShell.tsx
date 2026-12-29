@@ -15,6 +15,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { useTheme } from '@/components/ThemeProvider';
+import { NotificationBell } from '@/components/NotificationBell';
 import { cn } from '@/lib/utils';
 
 export type PatientView = 'overview' | 'checkins' | 'care' | 'messages' | 'faq';
@@ -79,18 +80,21 @@ export function PatientShell({
       {/* Desktop Fixed Left Sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900 lg:flex">
         {/* Brand */}
-        <div className="flex items-center gap-3 border-b border-slate-200/80 px-5 py-5 dark:border-slate-800">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-600 to-teal-500 text-white shadow-soft">
-            <HeartPulse className="h-5 w-5" />
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 px-5 py-5 dark:border-slate-800">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-600 to-teal-500 text-white shadow-soft">
+              <HeartPulse className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 leading-tight">
+              <span className="block truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                Dental Follow-Up
+              </span>
+              <span className="mt-0.5 block text-[11px] font-medium text-teal-600 dark:text-teal-400">
+                Patient Portal
+              </span>
+            </div>
           </div>
-          <div className="min-w-0 leading-tight">
-            <span className="block truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Dental Follow-Up
-            </span>
-            <span className="mt-0.5 block text-[11px] font-medium text-teal-600 dark:text-teal-400">
-              Patient Portal
-            </span>
-          </div>
+          <NotificationBell role="patient" placement="bottom-left" className="shrink-0" />
         </div>
 
         {/* Recovery Space Badge */}
@@ -228,6 +232,7 @@ export function PatientShell({
         </div>
 
         <div className="flex items-center gap-1.5">
+          <NotificationBell role="patient" placement="bottom-right" />
           <button
             type="button"
             onClick={toggleTheme}

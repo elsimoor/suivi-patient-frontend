@@ -3,10 +3,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  Focus,
   RefreshCw,
   ShieldAlert,
+  Sun,
   SwitchCamera,
   X,
+  Zap,
+  ZapOff,
 } from 'lucide-react';
 import { ANGLE_META, getAngleLabel, type DentalAngle } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -310,12 +314,35 @@ export function PatientCameraModal({
 }: PatientCameraModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const analysisCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [status, setStatus] = useState<'starting' | 'ready' | 'error'>('starting');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
+
+  // Smart Tooth Focus & Quality Guidance
+  const [zoom, setZoom] = useState<1 | 1.5 | 2>(1);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [quality, setQuality] = useState<{
+    lightStatus: 'dark' | 'good' | 'bright';
+    lightLabel: string;
+    focusStatus: 'blurry' | 'sharp';
+    focusLabel: string;
+    score: number;
+    ready: boolean;
+    summary: string;
+  }>({
+    lightStatus: 'good',
+    lightLabel: 'Checking…',
+    focusStatus: 'sharp',
+    focusLabel: 'Checking…',
+    score: 0,
+    ready: false,
+    summary: 'Analyzing frame…',
+  });
 
   const stopStream = useCallback(() => {
     if (streamRef.current) {
@@ -325,6 +352,8 @@ export function PatientCameraModal({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    setTorchSupported(false);
+    setTorchOn(false);
   }, []);
 
   const startStream = useCallback(
@@ -359,6 +388,20 @@ export function PatientCameraModal({
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
         }
+        const [videoTrack] = stream.getVideoTracks();
+        if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
+          try {
+            const caps = videoTrack.getCapabilities() as MediaTrackCapabilities & {
+              torch?: boolean;
+            };
+            setTorchSupported(Boolean(caps.torch));
+          } catch {
+            setTorchSupported(false);
+          }
+        } else {
+          setTorchSupported(false);
+        }
+        setTorchOn(false);
         setStatus('ready');
       } catch (err) {
         stopStream();
@@ -403,6 +446,136 @@ export function PatientCameraModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
 
+  // Real-time brightness & sharpness analyzer on center mouth region (~450ms)
+  useEffect(() => {
+    if (!open || status !== 'ready') return;
+
+    const analyzeFrame = () => {
+      const video = videoRef.current;
+      const canvas = analysisCanvasRef.current;
+      if (!video || !canvas || video.readyState < 2) return;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return;
+
+      // Sample center 44% region (mouth area) scaled down for fast analysis
+      const sampleW = 120;
+      const sampleH = 90;
+      canvas.width = sampleW;
+      canvas.height = sampleH;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+
+      const cropW = vw * (0.5 / zoom);
+      const cropH = vh * (0.5 / zoom);
+      const sx = Math.max(0, (vw - cropW) / 2);
+      const sy = Math.max(0, (vh - cropH) / 2);
+
+      ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, sampleW, sampleH);
+      const imageData = ctx.getImageData(0, 0, sampleW, sampleH).data;
+
+      const gray = new Float32Array(sampleW * sampleH);
+      let lumSum = 0;
+      for (let i = 0; i < sampleW * sampleH; i += 1) {
+        const idx = i * 4;
+        const y = 0.299 * imageData[idx] + 0.587 * imageData[idx + 1] + 0.114 * imageData[idx + 2];
+        gray[i] = y;
+        lumSum += y;
+      }
+      const avgLum = lumSum / (sampleW * sampleH);
+
+      // Laplacian edge variance for sharpness / focus detection
+      let lapSum = 0;
+      let lapSqSum = 0;
+      let count = 0;
+      for (let y = 1; y < sampleH - 1; y += 1) {
+        for (let x = 1; x < sampleW - 1; x += 1) {
+          const i = y * sampleW + x;
+          const lap =
+            gray[i - sampleW] +
+            gray[i + sampleW] +
+            gray[i - 1] +
+            gray[i + 1] -
+            4 * gray[i];
+          lapSum += lap;
+          lapSqSum += lap * lap;
+          count += 1;
+        }
+      }
+      const lapMean = count > 0 ? lapSum / count : 0;
+      const lapVar = count > 0 ? lapSqSum / count - lapMean * lapMean : 0;
+
+      // Brightness scoring
+      let lightStatus: 'dark' | 'good' | 'bright' = 'good';
+      let lightLabel = 'Good lighting';
+      let lightScore = 100;
+      if (avgLum < 68) {
+        lightStatus = 'dark';
+        lightLabel = 'Too dark';
+        lightScore = Math.max(20, Math.round((avgLum / 68) * 75));
+      } else if (avgLum > 210) {
+        lightStatus = 'bright';
+        lightLabel = 'Overexposed';
+        lightScore = Math.max(30, Math.round(((255 - avgLum) / 45) * 75));
+      } else {
+        lightStatus = 'good';
+        lightLabel = 'Good lighting';
+        const distFromIdeal = Math.abs(avgLum - 135) / 75;
+        lightScore = Math.round(98 - distFromIdeal * 16);
+      }
+
+      // Sharpness scoring
+      const focusStatus: 'blurry' | 'sharp' = lapVar >= 85 ? 'sharp' : 'blurry';
+      const focusLabel = focusStatus === 'sharp' ? 'Sharp focus!' : 'Hold steady';
+      const focusScore =
+        lapVar >= 220
+          ? 99
+          : lapVar >= 85
+            ? Math.round(78 + ((lapVar - 85) / 135) * 20)
+            : Math.max(25, Math.round((lapVar / 85) * 70));
+
+      const score = Math.min(99, Math.max(20, Math.round(lightScore * 0.5 + focusScore * 0.5)));
+      const ready = lightStatus === 'good' && focusStatus === 'sharp';
+
+      let summary = `Ready · ${score}%`;
+      if (lightStatus === 'dark') {
+        summary = `Adjust light · ${score}%`;
+      } else if (lightStatus === 'bright') {
+        summary = `Too bright · ${score}%`;
+      } else if (focusStatus === 'blurry') {
+        summary = `Hold steady · ${score}%`;
+      }
+
+      setQuality({
+        lightStatus,
+        lightLabel,
+        focusStatus,
+        focusLabel,
+        score,
+        ready,
+        summary,
+      });
+    };
+
+    analyzeFrame();
+    const timer = window.setInterval(analyzeFrame, 450);
+    return () => window.clearInterval(timer);
+  }, [open, status, zoom]);
+
+  const handleToggleTorch = async () => {
+    const [track] = streamRef.current?.getVideoTracks() || [];
+    if (!track || !torchSupported) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet],
+      });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+    }
+  };
+
   const handleFlipCamera = () => {
     setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
   };
@@ -412,10 +585,15 @@ export function PatientCameraModal({
     const canvas = canvasRef.current;
     if (!video || !canvas || status !== 'ready' || capturing) return;
 
-    const width = video.videoWidth || 1280;
-    const height = video.videoHeight || 960;
-    canvas.width = width;
-    canvas.height = height;
+    const videoWidth = video.videoWidth || 1280;
+    const videoHeight = video.videoHeight || 960;
+    const cropWidth = videoWidth / zoom;
+    const cropHeight = videoHeight / zoom;
+    const sx = (videoWidth - cropWidth) / 2;
+    const sy = (videoHeight - cropHeight) / 2;
+
+    canvas.width = videoWidth;
+    canvas.height = videoHeight;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -423,10 +601,10 @@ export function PatientCameraModal({
     setCapturing(true);
 
     if (facingMode === 'user') {
-      ctx.translate(width, 0);
+      ctx.translate(videoWidth, 0);
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(video, 0, 0, width, height);
+    ctx.drawImage(video, sx, sy, cropWidth, cropHeight, 0, 0, videoWidth, videoHeight);
 
     canvas.toBlob(
       (blob) => {
@@ -520,10 +698,10 @@ export function PatientCameraModal({
               playsInline
               muted
               autoPlay
-              className={cn(
-                'h-full w-full object-cover',
-                facingMode === 'user' && '-scale-x-100',
-              )}
+              style={{
+                transform: `${facingMode === 'user' ? 'scaleX(-1) ' : ''}scale(${zoom})`,
+              }}
+              className="h-full w-full object-cover transition-transform duration-200"
             />
 
             {/* Shutter flash */}
@@ -536,16 +714,104 @@ export function PatientCameraModal({
               <GuidedOverlaySVG angle={angle} />
             </div>
 
-            {/* Top instruction pill */}
-            <div className="pointer-events-none absolute inset-x-4 top-4 flex justify-center">
-              <p className="max-w-xs rounded-full bg-slate-950/70 px-3.5 py-1.5 text-center text-[11px] font-medium text-slate-100 backdrop-blur-sm">
+            {/* Top instruction pill & torch toggle */}
+            <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-2">
+              <div className="w-9 shrink-0" />
+              <p className="pointer-events-none max-w-xs rounded-full bg-slate-950/70 px-3.5 py-1.5 text-center text-[11px] font-medium text-slate-100 backdrop-blur-sm">
                 {status === 'starting' ? 'Starting camera…' : tip}
               </p>
+              {torchSupported ? (
+                <button
+                  type="button"
+                  onClick={handleToggleTorch}
+                  aria-label={torchOn ? 'Turn flash off' : 'Turn flash on'}
+                  className={cn(
+                    'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border backdrop-blur-sm transition-colors',
+                    torchOn
+                      ? 'border-amber-300 bg-amber-400 text-slate-950'
+                      : 'border-white/20 bg-slate-950/70 text-white hover:bg-slate-900',
+                  )}
+                >
+                  {torchOn ? <Zap className="h-4 w-4" /> : <ZapOff className="h-4 w-4" />}
+                </button>
+              ) : (
+                <div className="w-9 shrink-0" />
+              )}
             </div>
+
+            {/* Real-time smart quality meters + Zoom controls */}
+            {status === 'ready' && (
+              <div className="absolute inset-x-4 bottom-3 flex flex-col items-center gap-2">
+                {/* Lighting & Sharpness pills */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold backdrop-blur-md',
+                      quality.lightStatus === 'good'
+                        ? 'bg-emerald-500/25 text-emerald-100 ring-1 ring-emerald-400/50'
+                        : 'bg-amber-500/25 text-amber-100 ring-1 ring-amber-400/50',
+                    )}
+                  >
+                    <Sun className="h-3 w-3" />
+                    {quality.lightLabel}
+                  </span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold backdrop-blur-md',
+                      quality.focusStatus === 'sharp'
+                        ? 'bg-emerald-500/25 text-emerald-100 ring-1 ring-emerald-400/50'
+                        : 'bg-amber-500/25 text-amber-100 ring-1 ring-amber-400/50',
+                    )}
+                  >
+                    <Focus className="h-3 w-3" />
+                    {quality.focusLabel}
+                  </span>
+                </div>
+
+                {/* Zoom toggle & Combined Quality Indicator Pill */}
+                <div className="flex items-center gap-2">
+                  <div className="inline-flex items-center rounded-full border border-white/15 bg-slate-950/75 p-0.5 backdrop-blur-md">
+                    {([1, 1.5, 2] as const).map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => setZoom(level)}
+                        className={cn(
+                          'rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors',
+                          zoom === level
+                            ? 'bg-teal-400 text-slate-950 shadow-sm'
+                            : 'text-white/80 hover:text-white',
+                        )}
+                      >
+                        {level}x
+                      </button>
+                    ))}
+                  </div>
+
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold shadow-lg backdrop-blur-md',
+                      quality.ready
+                        ? 'bg-emerald-500/90 text-white'
+                        : 'bg-amber-500/90 text-slate-950',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'h-2 w-2 rounded-full',
+                        quality.ready ? 'bg-white animate-pulse' : 'bg-slate-950/70',
+                      )}
+                    />
+                    {quality.summary}
+                  </span>
+                </div>
+              </div>
+            )}
           </>
         )}
 
         <canvas ref={canvasRef} className="hidden" />
+        <canvas ref={analysisCanvasRef} className="hidden" />
       </div>
 
       {/* Bottom shutter controls */}

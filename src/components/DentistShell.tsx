@@ -25,6 +25,7 @@ import {
   getDentistSessionEmail,
 } from '@/lib/api';
 import { useTheme } from '@/components/ThemeProvider';
+import { NotificationBell } from '@/components/NotificationBell';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -314,18 +315,21 @@ export function DentistShell({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label="Toggle theme"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-        >
-          {mounted && theme === 'dark' ? (
-            <Sun className="h-4 w-4 text-amber-400" />
-          ) : (
-            <Moon className="h-4 w-4" />
-          )}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <NotificationBell role="dentist" placement="bottom-right" />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle theme"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            {mounted && theme === 'dark' ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Mobile Slide-Over Drawer */}
@@ -355,6 +359,10 @@ export function DentistShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="min-h-screen lg:pl-64">
+        {/* Desktop Top Header Strip */}
+        <div className="sticky top-0 z-20 hidden h-14 items-center justify-end gap-3 border-b border-slate-200/70 bg-white/80 px-6 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-900/80 lg:flex">
+          <NotificationBell role="dentist" placement="bottom-right" />
+        </div>
         <div className="min-h-screen">{children}</div>
       </div>
     </div>

@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft,
   Calendar,
+  CalendarPlus,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -21,9 +22,11 @@ import {
   Phone,
   Plus,
   RefreshCw,
+  Repeat,
   RotateCcw,
   Send,
   Smartphone,
+  Sparkles,
   Square,
   Trash2,
   Video,
@@ -32,6 +35,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { Textarea } from '@/components/ui/Textarea';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -42,17 +46,22 @@ import {
   getFollowUp,
   getMediaUrl,
   regenerateFollowUpLink,
+  requestNextRound,
   sendDentistMessage,
   updateFollowUpChecklist,
   updateFollowUpCredentials,
   updateFollowUpStatus,
 } from '@/lib/api';
 import {
+  ALL_DENTAL_ANGLES,
+  ANGLE_META,
   getAngleLabel,
   type ChecklistItem,
+  type DentalAngle,
   type FeedbackAction,
   type FollowUp,
   type FollowUpMessage,
+  type NextRoundResponse,
 } from '@/lib/types';
 import {
   buildMagicPortalUrl,
@@ -102,6 +111,16 @@ export default function FollowUpDetailPage() {
 
   // Lightbox state
   const [lightbox, setLightbox] = useState<{ url: string; label: string } | null>(null);
+
+  // Request Another Check-In (Next Round) mini modal state
+  const [nextRoundOpen, setNextRoundOpen] = useState(false);
+  const [nextRoundInstructions, setNextRoundInstructions] = useState('');
+  const [nextRoundDueInDays, setNextRoundDueInDays] = useState<number>(7);
+  const [nextRoundAngles, setNextRoundAngles] = useState<DentalAngle[]>(['frontal']);
+  const [nextRoundRequireVideo, setNextRoundRequireVideo] = useState(false);
+  const [nextRoundSubmitting, setNextRoundSubmitting] = useState(false);
+  const [nextRoundResult, setNextRoundResult] = useState<NextRoundResponse | null>(null);
+  const [nextRoundCopied, setNextRoundCopied] = useState(false);
 
   const loadFollowUp = useCallback(async () => {
     if (!id) return;
@@ -367,6 +386,67 @@ export default function FollowUpDetailPage() {
     }
   };
 
+  const handleOpenNextRound = () => {
+    if (!followUp) return;
+    setNextRoundInstructions(followUp.instructions || '');
+    setNextRoundDueInDays(followUp.recurrenceIntervalDays || 7);
+    setNextRoundAngles(
+      followUp.requestedAngles && followUp.requestedAngles.length > 0
+        ? [...followUp.requestedAngles]
+        : ['frontal'],
+    );
+    setNextRoundRequireVideo(Boolean(followUp.requireVideo));
+    setNextRoundResult(null);
+    setNextRoundCopied(false);
+    setNextRoundOpen(true);
+  };
+
+  const handleToggleNextRoundAngle = (angle: DentalAngle) => {
+    setNextRoundAngles((prev) =>
+      prev.includes(angle) ? prev.filter((a) => a !== angle) : [...prev, angle],
+    );
+  };
+
+  const handleSubmitNextRound = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followUp) return;
+    if (nextRoundAngles.length === 0) {
+      toast.error('Select at least one photo angle');
+      return;
+    }
+    try {
+      setNextRoundSubmitting(true);
+      const res = await requestNextRound(followUp._id, {
+        instructions: nextRoundInstructions.trim() || undefined,
+        dueInDays: nextRoundDueInDays,
+        requestedAngles: nextRoundAngles,
+        requireVideo: nextRoundRequireVideo,
+      });
+      setNextRoundResult(res);
+      toast.success('Next check-in round created!');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create next check-in');
+    } finally {
+      setNextRoundSubmitting(false);
+    }
+  };
+
+  const handleCopyNextRoundLink = async () => {
+    if (!nextRoundResult) return;
+    const url = buildMagicPortalUrl(
+      nextRoundResult.followUp?.magicToken,
+      nextRoundResult.magicLink,
+    );
+    try {
+      await navigator.clipboard.writeText(url);
+      setNextRoundCopied(true);
+      toast.success('New magic link copied');
+      setTimeout(() => setNextRoundCopied(false), 2000);
+    } catch {
+      toast.error('Could not copy link');
+    }
+  };
+
   const handleDelete = async () => {
     if (!followUp) return;
     const confirmed = window.confirm(
@@ -462,6 +542,18 @@ export default function FollowUpDetailPage() {
                   {followUp.patientName}
                 </h1>
                 <StatusBadge status={followUp.status} />
+                {(followUp.recurrenceIntervalDays ||
+                  (followUp.totalRounds && followUp.totalRounds > 1) ||
+                  (followUp.roundNumber && followUp.roundNumber > 1)) && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300">
+                    <Repeat className="h-3 w-3" />
+                    Round {followUp.roundNumber || 1}
+                    {followUp.totalRounds ? ` of ${followUp.totalRounds}` : ''}
+                    {followUp.recurrenceIntervalDays
+                      ? ` · Every ${followUp.recurrenceIntervalDays} days`
+                      : ''}
+                  </span>
+                )}
                 {followUp.patientAuth?.requireLogin && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-medium text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-300">
                     <Lock className="h-3 w-3" />
@@ -511,6 +603,18 @@ export default function FollowUpDetailPage() {
                   </span>
                 )}
               </div>
+            </div>
+
+            <div className="shrink-0">
+              <Button
+                type="button"
+                variant="teal"
+                onClick={handleOpenNextRound}
+                className="w-full shadow-sm sm:w-auto"
+              >
+                <CalendarPlus className="h-4 w-4" />
+                Request Another Check-In
+              </Button>
             </div>
           </div>
         </div>
@@ -1137,6 +1241,184 @@ export default function FollowUpDetailPage() {
           </Card>
         </div>
       </div>
+
+      {/* Request Another Check-In (Next Round) Mini Modal */}
+      <Modal
+        open={nextRoundOpen}
+        onClose={() => setNextRoundOpen(false)}
+        size="md"
+        title={
+          nextRoundResult
+            ? 'Next Check-In Ready!'
+            : 'Request Another Check-In'
+        }
+        description={
+          nextRoundResult
+            ? `Share the fresh link with ${followUp.patientName} or jump to the new round.`
+            : `Create Round ${(followUp.roundNumber || 1) + 1} for ${followUp.patientName} with pre-filled settings.`
+        }
+      >
+        {nextRoundResult ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-800/60 dark:bg-teal-950/40">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-teal-900 dark:text-teal-200">
+                    {nextRoundResult.followUp?.patientName || followUp.patientName} · Round{' '}
+                    {nextRoundResult.followUp?.roundNumber || (followUp.roundNumber || 1) + 1}
+                  </p>
+                  <p className="mt-0.5 text-xs text-teal-700 dark:text-teal-300/90">
+                    Due in {nextRoundDueInDays} day{nextRoundDueInDays === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                New Magic Link
+              </label>
+              <div className="flex items-center gap-2">
+                <Input
+                  readOnly
+                  value={buildMagicPortalUrl(
+                    nextRoundResult.followUp?.magicToken,
+                    nextRoundResult.magicLink,
+                  )}
+                  className="font-mono text-xs"
+                />
+                <Button
+                  type="button"
+                  variant={nextRoundCopied ? 'teal' : 'primary'}
+                  onClick={handleCopyNextRoundLink}
+                >
+                  {nextRoundCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {nextRoundCopied ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <a
+                href={nextRoundResult.whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Send via WhatsApp
+              </a>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const newId = nextRoundResult.followUp?._id;
+                  setNextRoundOpen(false);
+                  if (newId) router.push(`/follow-ups/${newId}`);
+                }}
+              >
+                <ExternalLink className="h-4 w-4" />
+                Open New Round
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmitNextRound} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-foreground">
+                Due in (days)
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[3, 7, 14, 30].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setNextRoundDueInDays(d)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                      nextRoundDueInDays === d
+                        ? 'border-sky-500 bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                        : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {d} days
+                  </button>
+                ))}
+                <Input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={nextRoundDueInDays}
+                  onChange={(e) => setNextRoundDueInDays(Math.max(1, Number(e.target.value) || 1))}
+                  className="h-8 w-20 text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-foreground">
+                Requested Photo Angles
+              </label>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {ALL_DENTAL_ANGLES.map((angle) => {
+                  const selected = nextRoundAngles.includes(angle);
+                  return (
+                    <button
+                      key={angle}
+                      type="button"
+                      onClick={() => handleToggleNextRoundAngle(angle)}
+                      className={cn(
+                        'flex items-center justify-between rounded-xl border px-2.5 py-2 text-left text-[11px] font-medium transition-colors',
+                        selected
+                          ? 'border-sky-500 bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                          : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      <span>{ANGLE_META[angle].shortLabel}</span>
+                      {selected && <Check className="h-3 w-3 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-foreground">
+                Instructions for Patient
+              </label>
+              <Textarea
+                value={nextRoundInstructions}
+                onChange={(e) => setNextRoundInstructions(e.target.value)}
+                rows={3}
+                placeholder="Instructions for this next check-in..."
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground hover:bg-surface-muted">
+              <input
+                type="checkbox"
+                checked={nextRoundRequireVideo}
+                onChange={(e) => setNextRoundRequireVideo(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+              />
+              Request short video clip
+            </label>
+
+            <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+              <Button type="button" variant="ghost" onClick={() => setNextRoundOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="teal" loading={nextRoundSubmitting}>
+                <CalendarPlus className="h-4 w-4" />
+                Create Next Check-In
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Lightbox Modal */}
       <AnimatePresence>

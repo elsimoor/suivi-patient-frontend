@@ -12,6 +12,9 @@ import type {
   HealthResponse,
   InboxThread,
   MyPortalFollowUpsResponse,
+  NextRoundPayload,
+  NextRoundResponse,
+  NotificationsResponse,
   PatientLoginResponse,
   PortalFollowUp,
   PortalResponse,
@@ -162,7 +165,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers['Content-Type'] = 'application/json';
   }
   const needsDentistAuth =
-    path.startsWith('/api/follow-ups') || path.startsWith('/api/auth/me');
+    path.startsWith('/api/follow-ups') ||
+    path.startsWith('/api/auth/me') ||
+    path.startsWith('/api/notifications/dentist');
   if (needsDentistAuth) {
     const dentistToken = getDentistSessionToken();
     if (dentistToken) {
@@ -450,6 +455,48 @@ export async function togglePatientChecklistItem(
       method: 'PATCH',
       headers: getPatientSessionHeaders(),
       body: JSON.stringify({ completed }),
+    },
+  );
+}
+
+export async function getDentistNotifications(): Promise<NotificationsResponse> {
+  return request<NotificationsResponse>('/api/notifications/dentist');
+}
+
+export async function markDentistNotificationsRead(
+  id?: string,
+): Promise<{ ok: true; unreadCount: number }> {
+  return request<{ ok: true; unreadCount: number }>('/api/notifications/dentist/read', {
+    method: 'PATCH',
+    body: JSON.stringify(id ? { id } : {}),
+  });
+}
+
+export async function getPatientNotifications(): Promise<NotificationsResponse> {
+  return request<NotificationsResponse>('/api/notifications/patient', {
+    headers: getPatientSessionHeaders(),
+  });
+}
+
+export async function markPatientNotificationsRead(
+  id?: string,
+): Promise<{ ok: true; unreadCount: number }> {
+  return request<{ ok: true; unreadCount: number }>('/api/notifications/patient/read', {
+    method: 'PATCH',
+    headers: getPatientSessionHeaders(),
+    body: JSON.stringify(id ? { id } : {}),
+  });
+}
+
+export async function requestNextRound(
+  id: string,
+  payload: NextRoundPayload,
+): Promise<NextRoundResponse> {
+  return request<NextRoundResponse>(
+    `/api/follow-ups/${encodeURIComponent(id)}/next-round`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
     },
   );
 }

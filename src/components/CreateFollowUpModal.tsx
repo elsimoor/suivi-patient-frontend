@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import {
+  CalendarClock,
   Check,
   CheckSquare,
   Copy,
@@ -108,6 +109,8 @@ export function CreateFollowUpModal({
   const [patientEmail, setPatientEmail] = useState('');
   const [instructions, setInstructions] = useState(FALLBACK_INSTRUCTIONS);
   const [dueDate, setDueDate] = useState('');
+  const [recurrenceIntervalDays, setRecurrenceIntervalDays] = useState<number>(0);
+  const [totalRounds, setTotalRounds] = useState<number>(3);
   const [requestedAngles, setRequestedAngles] = useState<DentalAngle[]>(['frontal', 'lower_occlusal']);
   const [requireVideo, setRequireVideo] = useState(false);
   const [painScaleRequired, setPainScaleRequired] = useState(true);
@@ -148,6 +151,8 @@ export function CreateFollowUpModal({
     setPatientEmail('');
     setInstructions(readDefaultInstructions());
     setDueDate('');
+    setRecurrenceIntervalDays(0);
+    setTotalRounds(3);
     setRequestedAngles(['frontal', 'lower_occlusal']);
     setRequireVideo(false);
     setPainScaleRequired(true);
@@ -257,6 +262,8 @@ export function CreateFollowUpModal({
         requireVideo: parsed.data.requireVideo,
         painScaleRequired: parsed.data.painScaleRequired,
         dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate).toISOString() : null,
+        recurrenceIntervalDays: recurrenceIntervalDays > 0 ? recurrenceIntervalDays : null,
+        totalRounds: recurrenceIntervalDays > 0 ? totalRounds : 1,
         patientAuth: authPayload,
         careChecklist: checklistItems.length > 0 ? checklistItems : undefined,
       });
@@ -439,6 +446,69 @@ export function CreateFollowUpModal({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Smart Recurring Check-In Scheduler */}
+          <div className="rounded-2xl border border-border bg-surface-muted/30 p-4">
+            <div className="mb-2.5 flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              <span className="text-sm font-medium text-foreground">Check-In Schedule</span>
+              <span className="text-xs font-normal text-muted-foreground">(recurring cadence)</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: 'One-time', days: 0 },
+                { label: 'Every 3 days', days: 3 },
+                { label: 'Every 7 days', days: 7 },
+                { label: 'Every 14 days', days: 14 },
+                { label: 'Every 30 days', days: 30 },
+              ].map((opt) => {
+                const active = recurrenceIntervalDays === opt.days;
+                return (
+                  <button
+                    key={opt.days}
+                    type="button"
+                    onClick={() => setRecurrenceIntervalDays(opt.days)}
+                    className={cn(
+                      'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                      active
+                        ? 'border-sky-500 bg-sky-50 text-sky-800 shadow-sm dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                        : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {recurrenceIntervalDays > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Total Rounds:
+                </label>
+                <div className="inline-flex items-center gap-1">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setTotalRounds(n)}
+                      className={cn(
+                        'h-7 w-7 rounded-lg border text-xs font-semibold transition-colors',
+                        totalRounds === n
+                          ? 'border-teal-500 bg-teal-600 text-white dark:border-teal-400 dark:bg-teal-500 dark:text-slate-950'
+                          : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-teal-700 dark:text-teal-300">
+                  {totalRounds} check-in{totalRounds === 1 ? '' : 's'} · every {recurrenceIntervalDays} days
+                </span>
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="mb-1.5 block text-sm font-medium text-foreground">
@@ -642,6 +712,69 @@ export function CreateFollowUpModal({
                     {errors.patientAuth}
                   </p>
                 )}
+              </div>
+            )}
+          </div>
+
+          {/* Smart Recurring Check-In Scheduler */}
+          <div className="rounded-2xl border border-border bg-surface-muted/30 p-4">
+            <div className="mb-2.5 flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              <span className="text-sm font-medium text-foreground">Check-In Schedule</span>
+              <span className="text-xs font-normal text-muted-foreground">(recurring cadence)</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: 'One-time', days: 0 },
+                { label: 'Every 3 days', days: 3 },
+                { label: 'Every 7 days', days: 7 },
+                { label: 'Every 14 days', days: 14 },
+                { label: 'Every 30 days', days: 30 },
+              ].map((opt) => {
+                const active = recurrenceIntervalDays === opt.days;
+                return (
+                  <button
+                    key={opt.days}
+                    type="button"
+                    onClick={() => setRecurrenceIntervalDays(opt.days)}
+                    className={cn(
+                      'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                      active
+                        ? 'border-sky-500 bg-sky-50 text-sky-800 shadow-sm dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                        : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {recurrenceIntervalDays > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Total Rounds:
+                </label>
+                <div className="inline-flex items-center gap-1">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setTotalRounds(n)}
+                      className={cn(
+                        'h-7 w-7 rounded-lg border text-xs font-semibold transition-colors',
+                        totalRounds === n
+                          ? 'border-teal-500 bg-teal-600 text-white dark:border-teal-400 dark:bg-teal-500 dark:text-slate-950'
+                          : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-teal-700 dark:text-teal-300">
+                  {totalRounds} check-in{totalRounds === 1 ? '' : 's'} · every {recurrenceIntervalDays} days
+                </span>
               </div>
             )}
           </div>

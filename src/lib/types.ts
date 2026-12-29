@@ -96,6 +96,10 @@ export interface FollowUp {
   requireVideo: boolean;
   painScaleRequired: boolean;
   dueDate?: string | null;
+  recurrenceIntervalDays?: number | null;
+  roundNumber?: number | null;
+  totalRounds?: number | null;
+  parentFollowUpId?: string | null;
   baselinePhotos: BaselinePhoto[];
   submissions: FollowUpSubmission[];
   dentistFeedback: DentistFeedback[];
@@ -128,6 +132,8 @@ export interface CreateFollowUpPayload {
   requireVideo?: boolean;
   painScaleRequired?: boolean;
   dueDate?: string | null;
+  recurrenceIntervalDays?: number | null;
+  totalRounds?: number | null;
   localPatientId?: string;
   baselinePhotos?: BaselinePhoto[];
   patientAuth?: {
@@ -177,6 +183,10 @@ export interface PortalFollowUp {
   requireVideo: boolean;
   painScaleRequired: boolean;
   dueDate?: string | null;
+  recurrenceIntervalDays?: number | null;
+  roundNumber?: number | null;
+  totalRounds?: number | null;
+  parentFollowUpId?: string | null;
   dentistFeedback: DentistFeedback[];
   submissions?: FollowUpSubmission[];
   careChecklist?: ChecklistItem[];
@@ -186,6 +196,47 @@ export interface PortalFollowUp {
   submissionsCount?: number;
   lastSubmittedAt?: string | null;
   expiresAt?: string;
+}
+
+export type NotificationType =
+  | 'submission'
+  | 'message'
+  | 'retake'
+  | 'new_request'
+  | 'completed';
+
+export interface AppNotification {
+  _id?: string;
+  id?: string;
+  type: NotificationType;
+  title: string;
+  body?: string;
+  message?: string;
+  read: boolean;
+  followUpId?: string;
+  magicToken?: string;
+  patientName?: string;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  notifications: AppNotification[];
+  unreadCount: number;
+}
+
+export interface NextRoundPayload {
+  instructions?: string;
+  dueInDays?: number;
+  requestedAngles?: DentalAngle[];
+  requireVideo?: boolean;
+}
+
+export interface NextRoundResponse {
+  followUp: FollowUp;
+  magicLink: string;
+  loginUrl: string;
+  whatsappUrl: string;
+  smsUrl: string;
 }
 
 export type PortalResponse =
