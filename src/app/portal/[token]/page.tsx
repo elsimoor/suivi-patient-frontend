@@ -352,11 +352,27 @@ export default function PatientPortalPage() {
     e.preventDefault();
     if (!token || !portal) return;
 
-    const photoEntries = Object.entries(angleFiles);
-    if (photoEntries.length === 0 && !videoFile) {
-      toast.error('Please capture or upload at least one photo before submitting.');
+    const reqAngles: DentalAngle[] =
+      portal.requestedAngles && portal.requestedAngles.length > 0
+        ? portal.requestedAngles
+        : ['frontal'];
+    const missingAnglesList = reqAngles.filter((angle) => !angleFiles[angle]);
+    const isVideoMissing = Boolean(portal.requireVideo && !videoFile);
+
+    if (missingAnglesList.length > 0) {
+      const missingLabels = missingAnglesList.map((a) => getAngleLabel(a)).join(', ');
+      toast.error(
+        `Please add all required photos before submitting (${missingAnglesList.length} remaining: ${missingLabels}).`,
+      );
       return;
     }
+
+    if (isVideoMissing) {
+      toast.error('Please record or upload the required short video before submitting.');
+      return;
+    }
+
+    const photoEntries = Object.entries(angleFiles);
 
     const formData = new FormData();
     const anglesMeta: string[] = [];
@@ -590,7 +606,10 @@ export default function PatientPortalPage() {
       ? portal.requestedAngles
       : ['frontal'];
 
-  const capturedCount = Object.keys(angleFiles).length;
+  const capturedCount = requestedAngles.filter((angle) => Boolean(angleFiles[angle])).length;
+  const missingAngles = requestedAngles.filter((angle) => !angleFiles[angle]);
+  const missingVideo = Boolean(portal.requireVideo && !videoFile);
+  const canSubmit = missingAngles.length === 0 && !missingVideo && !submitting;
   const checklist: ChecklistItem[] = portal.careChecklist || [];
   const completedChecklistCount = checklist.filter((c) => c.completed).length;
   const checklistPct =
@@ -1181,14 +1200,44 @@ export default function PatientPortalPage() {
                     </div>
                   )}
 
+                  {(missingAngles.length > 0 || missingVideo) && (
+                    <div className="rounded-2xl border border-amber-300/80 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <div className="space-y-0.5">
+                          <p className="font-semibold">
+                            All requested photos are required before submitting ({capturedCount}/{requestedAngles.length} ready)
+                          </p>
+                          {missingAngles.length > 0 && (
+                            <p className="text-amber-800/90 dark:text-amber-200/85">
+                              Missing: {missingAngles.map((a) => getAngleLabel(a)).join(', ')}
+                            </p>
+                          )}
+                          {missingVideo && (
+                            <p className="text-amber-800/90 dark:text-amber-200/85">
+                              Missing: Required short video clip
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   <Button
                     type="submit"
                     variant="teal"
                     size="lg"
                     loading={submitting}
-                    className="h-14 w-full rounded-2xl text-base font-semibold shadow-soft"
+                    disabled={!canSubmit}
+                    className="h-14 w-full rounded-2xl text-base font-semibold shadow-soft disabled:cursor-not-allowed disabled:opacity-55"
                   >
-                    {submitting ? 'Sending Follow-Up…' : 'Submit Follow-Up'}
+                    {submitting
+                      ? 'Sending Follow-Up…'
+                      : missingAngles.length > 0
+                        ? `Add ${missingAngles.length} remaining photo${missingAngles.length > 1 ? 's' : ''} to submit`
+                        : missingVideo
+                          ? 'Add required video to submit'
+                          : 'Submit Follow-Up'}
                   </Button>
                 </form>
               </>
