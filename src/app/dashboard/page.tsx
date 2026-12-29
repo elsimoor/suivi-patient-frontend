@@ -17,6 +17,7 @@ import {
   Copy,
   ExternalLink,
   HardDrive,
+  History,
   Image as ImageIcon,
   KeyRound,
   Lock,
@@ -67,6 +68,130 @@ const FILTER_TABS: { key: FilterTab; label: string }[] = [
   { key: 'completed', label: 'Completed' },
 ];
 
+const ACTIVE_STATUS_PRIORITY: Record<FollowUpStatus, number> = {
+  needs_retake: 3,
+  photos_received: 2,
+  pending: 1,
+  completed: 0,
+};
+
+function getFollowUpTimestamp(item: FollowUp): number {
+  const raw = item.updatedAt || item.createdAt;
+  const ts = raw ? new Date(raw).getTime() : 0;
+  return Number.isNaN(ts) ? 0 : ts;
+}
+
+function getPatientIdentityKey(item: FollowUp): string {
+  if (item.localPatientId?.trim()) {
+    return `local:${item.localPatientId.trim()}`;
+  }
+  if (item.patientAuth?.username?.trim()) {
+    return `user:${item.patientAuth.username.trim().toLowerCase()}`;
+  }
+  if (item.patientEmail?.trim()) {
+    return `email:${item.patientEmail.trim().toLowerCase()}`;
+  }
+  const phoneDigits = (item.patientPhone || '').replace(/\D/g, '');
+  if (phoneDigits) {
+    return `phone:${phoneDigits}`;
+  }
+  return `name:${(item.patientName || '').trim().toLowerCase()}`;
+}
+
+function compareFollowUpsForPrimary(a: FollowUp, b: FollowUp): number {
+  const aActive = a.status !== 'completed';
+  const bActive = b.status !== 'completed';
+  if (aActive !== bActive) return aActive ? -1 : 1;
+
+  if (aActive && bActive) {
+    const priorityDiff =
+      ACTIVE_STATUS_PRIORITY[b.status] - ACTIVE_STATUS_PRIORITY[a.status];
+    if (priorityDiff !== 0) return priorityDiff;
+  }
+
+  const roundDiff = (b.roundNumber ?? 1) - (a.roundNumber ?? 1);
+  if (roundDiff !== 0) return roundDiff;
+
+  return getFollowUpTimestamp(b) - getFollowUpTimestamp(a);
+}
+
+function groupFollowUpsByPatient(items: FollowUp[]): {
+  grouped: FollowUp[];
+  roundCounts: Map<string, number>;
+} {
+  const n = items.length;
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = (x: number): number => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+
+  const indexById = new Map<string, number>();
+  const indexByIdentity = new Map<string, number>();
+  const indexByParentId = new Map<string, number>();
+
+  for (let i = 0; i < n; i += 1) {
+    const item = items[i];
+    indexById.set(item._id, i);
+
+    const identityKey = getPatientIdentityKey(item);
+    const existingIdentityIdx = indexByIdentity.get(identityKey);
+    if (existingIdentityIdx !== undefined) {
+      union(existingIdentityIdx, i);
+    } else {
+      indexByIdentity.set(identityKey, i);
+    }
+  }
+
+  for (let i = 0; i < n; i += 1) {
+    const parentId = items[i].parentFollowUpId;
+    if (!parentId) continue;
+
+    const targetIdx = indexById.get(parentId);
+    if (targetIdx !== undefined) {
+      union(targetIdx, i);
+    }
+
+    const siblingIdx = indexByParentId.get(parentId);
+    if (siblingIdx !== undefined) {
+      union(siblingIdx, i);
+    } else {
+      indexByParentId.set(parentId, i);
+    }
+  }
+
+  const groups = new Map<number, FollowUp[]>();
+  for (let i = 0; i < n; i += 1) {
+    const root = find(i);
+    const bucket = groups.get(root);
+    if (bucket) bucket.push(items[i]);
+    else groups.set(root, [items[i]]);
+  }
+
+  const grouped: FollowUp[] = [];
+  const roundCounts = new Map<string, number>();
+
+  for (const bucket of Array.from(groups.values())) {
+    bucket.sort(compareFollowUpsForPrimary);
+    const primary = bucket[0];
+    grouped.push(primary);
+    for (const member of bucket) {
+      roundCounts.set(member._id, bucket.length);
+    }
+  }
+
+  grouped.sort((a, b) => getFollowUpTimestamp(b) - getFollowUpTimestamp(a));
+  return { grouped, roundCounts };
+}
+
 function isFollowUpOverdue(item: FollowUp): boolean {
   if (!item.dueDate || item.status === 'completed') return false;
   const due = new Date(item.dueDate).getTime();
@@ -90,6 +215,7 @@ export default function DashboardPage() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [search, setSearch] = useState('');
+  const [showAllRounds, setShowAllRounds] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [dentistName, setDentistName] = useState('Dr. Monir');
 
@@ -124,6 +250,13 @@ export default function DashboardPage() {
     loadData(false);
   }, [loadData]);
 
+  const { grouped: groupedFollowUps, roundCounts } = useMemo(
+    () => groupFollowUpsByPatient(followUps),
+    [followUps],
+  );
+
+  const visibleSource = showAllRounds ? followUps : groupedFollowUps;
+
   const stats = useMemo(() => {
     const counts = {
       active: 0,
@@ -133,7 +266,7 @@ export default function DashboardPage() {
       needs_retake: 0,
       completed: 0,
     };
-    for (const item of followUps) {
+    for (const item of visibleSource) {
       if (item.status === 'pending') counts.pending += 1;
       else if (item.status === 'photos_received') counts.photos_received += 1;
       else if (item.status === 'needs_retake') counts.needs_retake += 1;
@@ -142,7 +275,7 @@ export default function DashboardPage() {
       if (isFollowUpOverdue(item)) counts.overdue += 1;
     }
     return counts;
-  }, [followUps]);
+  }, [visibleSource]);
 
   const attentionCases = useMemo(() => {
     const flagged: {
@@ -150,7 +283,7 @@ export default function DashboardPage() {
       reasons: { label: string; tone: 'rose' | 'amber' | 'orange' }[];
     }[] = [];
 
-    for (const item of followUps) {
+    for (const item of visibleSource) {
       if (item.status === 'completed') continue;
       const reasons: { label: string; tone: 'rose' | 'amber' | 'orange' }[] = [];
       if (isFollowUpOverdue(item)) {
@@ -169,14 +302,14 @@ export default function DashboardPage() {
     }
 
     return flagged.slice(0, 6);
-  }, [followUps]);
+  }, [visibleSource]);
 
   const totalDistribution =
     stats.pending + stats.photos_received + stats.needs_retake + stats.completed;
 
   const filteredFollowUps = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return followUps.filter((item) => {
+    return visibleSource.filter((item) => {
       if (activeTab === 'overdue') {
         if (!isFollowUpOverdue(item)) return false;
       } else if (activeTab !== 'all' && item.status !== activeTab) {
@@ -190,7 +323,7 @@ export default function DashboardPage() {
         (item.instructions || '').toLowerCase().includes(q)
       );
     });
-  }, [followUps, activeTab, search]);
+  }, [visibleSource, activeTab, search]);
 
   const storageMode = useMemo(() => {
     if (!health) return null;
@@ -557,10 +690,10 @@ export default function DashboardPage() {
             const active = activeTab === tab.key;
             const count =
               tab.key === 'all'
-                ? followUps.length
+                ? visibleSource.length
                 : tab.key === 'overdue'
                   ? stats.overdue
-                  : followUps.filter((f) => f.status === tab.key).length;
+                  : visibleSource.filter((f) => f.status === tab.key).length;
             return (
               <button
                 key={tab.key}
@@ -593,14 +726,31 @@ export default function DashboardPage() {
           })}
         </div>
 
-        <div className="relative w-full md:w-72">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search patient, phone, email..."
-            className="pl-10 dark:bg-slate-900"
-          />
+        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+          <button
+            type="button"
+            onClick={() => setShowAllRounds((prev) => !prev)}
+            aria-pressed={showAllRounds}
+            className={cn(
+              'inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-all',
+              showAllRounds
+                ? 'border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+                : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted hover:text-foreground dark:bg-slate-900',
+            )}
+          >
+            <History className="h-3.5 w-3.5" />
+            Show all rounds
+          </button>
+
+          <div className="relative w-full md:w-72">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search patient, phone, email..."
+              className="pl-10 dark:bg-slate-900"
+            />
+          </div>
         </div>
       </div>
 
@@ -663,6 +813,8 @@ export default function DashboardPage() {
             const submissionCount = item.submissions?.length || 0;
             const overdue = isFollowUpOverdue(item);
             const hasLogin = Boolean(item.patientAuth?.hasPassword || item.patientAuth?.requireLogin);
+            const totalRounds = roundCounts.get(item._id) ?? 1;
+            const versionNum = item.roundNumber ?? totalRounds;
 
             return (
               <motion.div
@@ -705,8 +857,16 @@ export default function DashboardPage() {
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          Updated {formatRelativeTime(item.updatedAt || item.createdAt)}
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          <span>Updated {formatRelativeTime(item.updatedAt || item.createdAt)}</span>
+                          {totalRounds > 1 && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                              <History className="h-2.5 w-2.5" />
+                              {showAllRounds
+                                ? `Round ${item.roundNumber ?? 1} of ${totalRounds}`
+                                : `v${versionNum} · ${totalRounds} rounds`}
+                            </span>
+                          )}
                         </p>
                       </div>
                       <StatusBadge status={item.status} />
