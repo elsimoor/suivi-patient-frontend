@@ -6,6 +6,7 @@ import {
   Focus,
   RefreshCw,
   ShieldAlert,
+  Sparkles,
   Sun,
   SwitchCamera,
   X,
@@ -13,6 +14,11 @@ import {
   ZapOff,
 } from 'lucide-react';
 import { ANGLE_META, getAngleLabel, type DentalAngle } from '@/lib/types';
+import {
+  analyzeMouthFrame,
+  getMouthLandmarker,
+  type MouthDetectionResult,
+} from '@/lib/mouthDetector';
 import { cn } from '@/lib/utils';
 
 interface PatientCameraModalProps {
@@ -326,6 +332,19 @@ export function PatientCameraModal({
   const [zoom, setZoom] = useState<1 | 1.5 | 2>(1);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
+  const [autoShutter, setAutoShutter] = useState(true);
+  const [autoCountdown, setAutoCountdown] = useState<number | null>(null);
+  const [aiMouth, setAiMouth] = useState<MouthDetectionResult>({
+    detected: false,
+    centered: false,
+    closeEnough: false,
+    locked: false,
+    status: 'loading',
+    hint: 'AI loading…',
+  });
+  const landmarkerRef = useRef<Awaited<ReturnType<typeof getMouthLandmarker>>>(null);
+  const lastLockRef = useRef<number | null>(null);
+  const captureRef = useRef<() => void>(() => {});
   const [quality, setQuality] = useState<{
     lightStatus: 'dark' | 'good' | 'bright';
     lightLabel: string;
@@ -445,6 +464,77 @@ export function PatientCameraModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
+
+  // Lazily load MediaPipe FaceLandmarker (100% free, on-device, zero API key)
+  useEffect(() => {
+    if (!open || status !== 'ready') return;
+    let active = true;
+
+    void getMouthLandmarker().then((lm) => {
+      if (!active) return;
+      landmarkerRef.current = lm;
+      if (!lm) {
+        setAiMouth({
+          detected: false,
+          centered: false,
+          closeEnough: false,
+          locked: false,
+          status: 'unavailable',
+          hint: 'Manual guide active',
+        });
+      }
+    });
+
+    const interval = window.setInterval(() => {
+      const video = videoRef.current;
+      const lm = landmarkerRef.current;
+      if (!video || !lm || video.readyState < 2) return;
+      const res = analyzeMouthFrame(lm, video, performance.now(), zoom);
+      setAiMouth(res);
+    }, 350);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      lastLockRef.current = null;
+      setAutoCountdown(null);
+    };
+  }, [open, status, zoom]);
+
+  // Trigger smart auto-shutter when AI mouth lock + good light + sharp focus hold steady
+  useEffect(() => {
+    if (!open || status !== 'ready' || !autoShutter || capturing) {
+      lastLockRef.current = null;
+      setAutoCountdown(null);
+      return;
+    }
+    const allGood = aiMouth.locked && quality.ready;
+    if (!allGood) {
+      lastLockRef.current = null;
+      setAutoCountdown(null);
+      return;
+    }
+
+    if (lastLockRef.current === null) {
+      lastLockRef.current = Date.now();
+    }
+
+    const timer = window.setInterval(() => {
+      if (lastLockRef.current === null) return;
+      const elapsed = Date.now() - lastLockRef.current;
+      const remaining = Math.ceil((1800 - elapsed) / 900);
+      if (elapsed >= 1800) {
+        window.clearInterval(timer);
+        lastLockRef.current = null;
+        setAutoCountdown(null);
+        captureRef.current();
+      } else {
+        setAutoCountdown(Math.max(1, remaining));
+      }
+    }, 150);
+
+    return () => window.clearInterval(timer);
+  }, [open, status, autoShutter, capturing, aiMouth.locked, quality.ready]);
 
   // Real-time brightness & sharpness analyzer on center mouth region (~450ms)
   useEffect(() => {
@@ -624,6 +714,8 @@ export function PatientCameraModal({
     );
   };
 
+  captureRef.current = handleCapture;
+
   if (!open) return null;
 
   const meta = ANGLE_META[angle as DentalAngle];
@@ -766,10 +858,42 @@ export function PatientCameraModal({
                     <Focus className="h-3 w-3" />
                     {quality.focusLabel}
                   </span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold backdrop-blur-md',
+                      aiMouth.locked
+                        ? 'bg-emerald-500/35 text-emerald-100 ring-1 ring-emerald-400/70'
+                        : aiMouth.status === 'unavailable'
+                          ? 'bg-slate-900/70 text-slate-300 ring-1 ring-white/15'
+                          : 'bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/50',
+                    )}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {aiMouth.hint}
+                  </span>
                 </div>
 
-                {/* Zoom toggle & Combined Quality Indicator Pill */}
-                <div className="flex items-center gap-2">
+                {/* Zoom toggle, Auto-Shutter & Combined Quality Indicator Pill */}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAutoShutter((v) => !v)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold backdrop-blur-md transition-colors',
+                      autoShutter
+                        ? 'border-teal-400/70 bg-teal-500/30 text-teal-100'
+                        : 'border-white/20 bg-slate-950/75 text-white/70',
+                    )}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Auto {autoShutter ? 'ON' : 'OFF'}
+                  </button>
+
+                  {autoCountdown !== null && (
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white shadow-lg animate-ping">
+                      {autoCountdown}
+                    </span>
+                  )}
                   <div className="inline-flex items-center rounded-full border border-white/15 bg-slate-950/75 p-0.5 backdrop-blur-md">
                     {([1, 1.5, 2] as const).map((level) => (
                       <button
