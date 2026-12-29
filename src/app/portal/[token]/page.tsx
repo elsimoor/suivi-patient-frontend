@@ -19,7 +19,9 @@ import {
   Lock,
   LogOut,
   MessageSquare,
+  PhoneCall,
   Send,
+  ShieldCheck,
   Sparkles,
   Square,
   Trash2,
@@ -30,6 +32,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { AngleSilhouette } from '@/components/AngleSilhouette';
+import { PainTrendChart } from '@/components/PainTrendChart';
+import { PatientCameraModal } from '@/components/PatientCameraModal';
 import {
   clearPatientSession,
   getMediaUrl,
@@ -57,6 +61,36 @@ interface SelectedAngleFile {
 }
 
 type PortalTab = 'submit' | 'checklist' | 'messages' | 'history';
+
+const SYMPTOM_CHIPS = [
+  'No discomfort',
+  'Mild swelling',
+  'Sensitivity to cold',
+  'Tight sutures',
+  'Bleeding',
+  'Jaw stiffness',
+];
+
+const QUICK_QUESTION_CHIPS = [
+  'Is mild swelling normal?',
+  'When can I brush normally?',
+  'Can I eat solid food?',
+  'I need to reschedule',
+];
+
+const JOURNEY_STEPS = [
+  { key: 'requested', label: 'Requested' },
+  { key: 'sent', label: 'Sent' },
+  { key: 'review', label: 'Review' },
+  { key: 'done', label: 'Done' },
+] as const;
+
+function getJourneyStepIndex(status: FollowUpStatus, hasJustSubmitted: boolean): number {
+  if (status === 'completed') return 4; // All 4 steps complete
+  if (hasJustSubmitted || status === 'photos_received') return 2; // 1 & 2 done, 3 active
+  if (status === 'needs_retake') return 1; // 1 done, 2 active (retake needed)
+  return 0; // Step 1 active
+}
 
 export default function PatientPortalPage() {
   const params = useParams<{ token: string }>();
@@ -102,10 +136,15 @@ export default function PatientPortalPage() {
   const [chatText, setChatText] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
 
+  // Guided live camera modal state
+  const [cameraAngle, setCameraAngle] = useState<DentalAngle | null>(null);
+
   // Checklist busy state
   const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
 
   const progressTimerRef = useRef<number | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadPortal = useCallback(async () => {
     if (!token) return;
@@ -137,6 +176,14 @@ export default function PatientPortalPage() {
   useEffect(() => {
     loadPortal();
   }, [loadPortal]);
+
+  // Auto-scroll messages to newest when opening Messages tab or receiving new messages
+  const messageCount = portal?.messages?.length ?? 0;
+  useEffect(() => {
+    if (activeTab === 'messages') {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [activeTab, messageCount]);
 
   // Cleanup object URLs on unmount
   useEffect(() => {
@@ -180,6 +227,10 @@ export default function PatientPortalPage() {
   const handleSelectAngleFile = (angle: string, fileList: FileList | null) => {
     const file = fileList?.[0];
     if (!file) return;
+    handleSetAngleFile(angle, file);
+  };
+
+  const handleSetAngleFile = (angle: string, file: File) => {
     setAngleFiles((prev) => {
       if (prev[angle]) {
         URL.revokeObjectURL(prev[angle].previewUrl);
@@ -192,6 +243,29 @@ export default function PatientPortalPage() {
         },
       };
     });
+  };
+
+  const handleToggleSymptomChip = (chip: string) => {
+    setPatientNote((prev) => {
+      const trimmed = prev.trim();
+      const parts = trimmed
+        ? trimmed
+            .split(/,\s*/)
+            .map((p) => p.trim())
+            .filter(Boolean)
+        : [];
+      const existsIdx = parts.findIndex((p) => p.toLowerCase() === chip.toLowerCase());
+      if (existsIdx >= 0) {
+        parts.splice(existsIdx, 1);
+        return parts.join(', ');
+      }
+      return parts.length > 0 ? `${parts.join(', ')}, ${chip}` : chip;
+    });
+  };
+
+  const handleQuickQuestionChip = (question: string) => {
+    setChatText(question);
+    chatInputRef.current?.focus();
   };
 
   const handleRemoveAngleFile = (angle: string) => {
@@ -544,6 +618,98 @@ export default function PatientPortalPage() {
           )}
         </div>
 
+        {/* Visual Recovery Journey Stepper */}
+        {(() => {
+          const stepIndex = getJourneyStepIndex(portal.status, Boolean(submittedSummary));
+          const isNeedsRetake = portal.status === 'needs_retake' && !submittedSummary;
+          return (
+            <div className="mb-5 rounded-2xl border border-border bg-surface px-4 py-3.5 shadow-sm">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Recovery Journey
+                </p>
+                <span
+                  className={cn(
+                    'text-[11px] font-semibold',
+                    portal.status === 'completed'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : isNeedsRetake
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-teal-700 dark:text-teal-300',
+                  )}
+                >
+                  {portal.status === 'completed'
+                    ? 'All Done'
+                    : isNeedsRetake
+                      ? 'Retake Requested'
+                      : `Step ${Math.min(stepIndex + 1, 4)} of 4`}
+                </span>
+              </div>
+
+              <div className="relative flex items-start justify-between">
+                {/* Connecting track */}
+                <div className="pointer-events-none absolute left-4 right-4 top-3.5 h-0.5 bg-surface-muted" />
+                <div
+                  className={cn(
+                    'pointer-events-none absolute left-4 top-3.5 h-0.5 transition-all duration-500',
+                    portal.status === 'completed'
+                      ? 'bg-emerald-500'
+                      : isNeedsRetake
+                        ? 'bg-amber-400'
+                        : 'bg-teal-500',
+                  )}
+                  style={{
+                    width:
+                      stepIndex >= 4
+                        ? 'calc(100% - 2rem)'
+                        : `calc((100% - 2rem) * ${stepIndex / 3})`,
+                  }}
+                />
+
+                {JOURNEY_STEPS.map((step, idx) => {
+                  const isDone = idx < stepIndex;
+                  const isCurrent = idx === stepIndex && stepIndex < 4;
+                  const isRetakeStep = isNeedsRetake && idx === 1;
+                  return (
+                    <div key={step.key} className="relative z-10 flex flex-col items-center gap-1.5">
+                      <div
+                        className={cn(
+                          'flex h-7 w-7 items-center justify-center rounded-full border-2 text-[11px] font-bold transition-all',
+                          isDone
+                            ? portal.status === 'completed'
+                              ? 'border-emerald-500 bg-emerald-500 text-white'
+                              : 'border-teal-500 bg-teal-500 text-white'
+                            : isRetakeStep
+                              ? 'border-amber-500 bg-amber-50 text-amber-700 ring-4 ring-amber-500/15 dark:bg-amber-950/60 dark:text-amber-300'
+                              : isCurrent
+                                ? 'border-sky-600 bg-sky-50 text-sky-700 ring-4 ring-sky-500/15 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-300'
+                                : 'border-border bg-surface text-muted-foreground',
+                        )}
+                      >
+                        {isDone ? <CheckCircle2 className="h-3.5 w-3.5" /> : idx + 1}
+                      </div>
+                      <span
+                        className={cn(
+                          'text-[10px] font-semibold',
+                          isDone
+                            ? 'text-foreground'
+                            : isRetakeStep
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : isCurrent
+                                ? 'text-sky-700 dark:text-sky-300'
+                                : 'text-muted-foreground',
+                        )}
+                      >
+                        {isRetakeStep ? 'Retake' : step.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* 4-Tab Mobile Navigation */}
         <div className="sticky top-2 z-20 mb-5 grid grid-cols-4 gap-1 rounded-2xl border border-border bg-surface/95 p-1 shadow-sm backdrop-blur-md">
           {TABS.map((tab) => {
@@ -737,10 +903,18 @@ export default function PatientPortalPage() {
                               {meta?.tip || 'Take a clear, well-lit photo of this area.'}
                             </p>
 
-                            <div className="mt-3 flex items-center gap-2">
-                              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-sky-700 active:scale-[0.99] dark:bg-sky-500 dark:text-slate-950">
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setCameraAngle(angle)}
+                                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-teal-700 active:scale-[0.99] dark:bg-teal-500 dark:text-slate-950"
+                              >
                                 <Camera className="h-3.5 w-3.5" />
-                                {selected ? 'Retake Photo' : 'Take / Upload Photo'}
+                                {selected ? 'Retake Guided' : 'Guided Camera'}
+                              </button>
+
+                              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 active:scale-[0.99] dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-950">
+                                {selected ? 'Replace File' : 'Take / Upload Photo'}
                                 <input
                                   type="file"
                                   accept="image/*"
@@ -881,6 +1055,34 @@ export default function PatientPortalPage() {
                       Any symptoms or questions?{' '}
                       <span className="font-normal text-muted-foreground">(optional)</span>
                     </label>
+                    <p className="mb-2 text-[11px] text-muted-foreground">
+                      Tap quick options below to add or remove them:
+                    </p>
+                    <div className="mb-3 flex flex-wrap gap-1.5">
+                      {SYMPTOM_CHIPS.map((chip) => {
+                        const active = patientNote
+                          .toLowerCase()
+                          .split(/,\s*/)
+                          .map((p) => p.trim())
+                          .includes(chip.toLowerCase());
+                        return (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => handleToggleSymptomChip(chip)}
+                            className={cn(
+                              'rounded-full border px-3 py-1.5 text-xs font-medium transition-all active:scale-[0.98]',
+                              active
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 dark:border-teal-500 dark:bg-teal-950/60 dark:text-teal-300'
+                                : 'border-border bg-surface-muted/40 text-muted-foreground hover:border-sky-300 hover:text-foreground',
+                            )}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {chip}
+                          </button>
+                        );
+                      })}
+                    </div>
                     <Textarea
                       value={patientNote}
                       onChange={(e) => setPatientNote(e.target.value)}
@@ -925,24 +1127,48 @@ export default function PatientPortalPage() {
             <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-foreground">Daily Care Checklist</h2>
-                <span className="text-xs font-semibold text-teal-700 dark:text-teal-300">
-                  {completedChecklistCount}/{checklist.length} done
+                <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
+                  {checklistPct}%
                 </span>
               </div>
               <p className="mb-3 text-xs text-muted-foreground">
-                Check off each recovery step as you complete it today. Your progress syncs with your dentist.
+                {checklist.length > 0 && checklistPct === 100
+                  ? 'Wonderful job keeping up with your recovery care today!'
+                  : `Check off each recovery step as you complete it today (${completedChecklistCount}/${checklist.length} done). Your progress syncs with your dentist.`}
               </p>
 
               <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-teal-500 transition-all duration-300"
+                  className={cn(
+                    'h-full rounded-full transition-all duration-300',
+                    checklistPct === 100
+                      ? 'bg-emerald-500'
+                      : 'bg-gradient-to-r from-sky-500 to-teal-500',
+                  )}
                   style={{ width: `${checklistPct}%` }}
                 />
               </div>
-              <p className="mt-1.5 text-right text-[11px] font-semibold text-foreground">
-                {checklistPct}% complete
-              </p>
             </div>
+
+            {checklist.length > 0 && checklistPct === 100 && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 shadow-sm dark:border-emerald-800/80 dark:bg-emerald-950/50"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-sm">
+                  <Sparkles className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+                    All Done Today!
+                  </p>
+                  <p className="text-xs text-emerald-800/90 dark:text-emerald-300/90">
+                    You completed every care task on your list. Rest easy and keep healing well.
+                  </p>
+                </div>
+              </motion.div>
+            )}
 
             {checklist.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-surface/60 px-6 py-12 text-center">
@@ -997,6 +1223,29 @@ export default function PatientPortalPage() {
                 })}
               </div>
             )}
+
+            {/* Calm safety tip box */}
+            <div className="rounded-2xl border border-sky-200/80 bg-sky-50/60 p-4 dark:border-sky-800/70 dark:bg-sky-950/35">
+              <div className="flex items-start gap-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
+                  <PhoneCall className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-semibold text-sky-900 dark:text-sky-200">
+                    When to Call the Clinic
+                  </h3>
+                  <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-sky-800/90 dark:text-sky-200/85">
+                    <li>• Pain or swelling that worsens after day 3</li>
+                    <li>• Bleeding that continues after gentle gauze pressure</li>
+                    <li>• Fever, chills, or difficulty swallowing or opening your jaw</li>
+                  </ul>
+                  <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    For non-urgent questions, use the Messages tab anytime.
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1042,10 +1291,26 @@ export default function PatientPortalPage() {
                     );
                   })
                 )}
+                <div ref={messagesEndRef} />
               </div>
 
-              <form onSubmit={handleSendMessage} className="mt-3 flex gap-2">
+              {/* Quick question chips */}
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {QUICK_QUESTION_CHIPS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => handleQuickQuestionChip(q)}
+                    className="rounded-full border border-border bg-surface-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-teal-400 hover:bg-teal-50 hover:text-teal-700 dark:hover:bg-teal-950/50 dark:hover:text-teal-300"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={handleSendMessage} className="mt-2.5 flex gap-2">
                 <Input
+                  ref={chatInputRef}
                   value={chatText}
                   onChange={(e) => setChatText(e.target.value)}
                   placeholder="Type a message to your dentist..."
@@ -1068,9 +1333,21 @@ export default function PatientPortalPage() {
                 Past Submissions ({pastSubmissions.length})
               </h2>
               <p className="text-xs text-muted-foreground">
-                Review photos and pain scores you have previously shared.
+                Track your comfort over time and review photos you have previously shared.
               </p>
             </div>
+
+            {pastSubmissions.length > 0 && (
+              <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+                <div className="mb-3">
+                  <h3 className="text-sm font-semibold text-foreground">Comfort & Pain Trend</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Lower scores mean better comfort as you recover.
+                  </p>
+                </div>
+                <PainTrendChart submissions={portal.submissions || []} />
+              </div>
+            )}
 
             {pastSubmissions.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-surface/60 px-6 py-12 text-center">
@@ -1147,6 +1424,19 @@ export default function PatientPortalPage() {
           </div>
         )}
       </div>
+
+      {/* In-browser guided camera modal */}
+      <PatientCameraModal
+        open={Boolean(cameraAngle)}
+        angle={cameraAngle || 'frontal'}
+        onClose={() => setCameraAngle(null)}
+        onCapture={(file) => {
+          if (cameraAngle) {
+            handleSetAngleFile(cameraAngle, file);
+            toast.success(`${getAngleLabel(cameraAngle)} photo captured`);
+          }
+        }}
+      />
     </div>
   );
 }

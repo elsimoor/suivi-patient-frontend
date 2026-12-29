@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import {
   ArrowRight,
   Calendar,
+  CheckCircle2,
   CheckSquare,
   Eye,
   EyeOff,
@@ -17,6 +18,8 @@ import {
   LogOut,
   MessageSquare,
   ShieldCheck,
+  Smartphone,
+  Stethoscope,
   User,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -261,9 +264,38 @@ export default function PatientLoginPage() {
               </Button>
             </form>
 
-            <p className="mt-6 text-center text-xs text-muted-foreground">
-              Sign in with the username and password provided by your dentist.
+            <p className="mt-5 text-center text-xs text-muted-foreground">
+              Use the username and password provided by your dentist.
             </p>
+
+            {/* Dental Trust Badges */}
+            <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl border border-border/80 bg-surface-muted/35 p-3 text-center">
+              <div className="flex flex-col items-center gap-1">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                </div>
+                <span className="text-[10px] font-semibold leading-tight text-foreground">
+                  Private &amp; Encrypted
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+                  <Stethoscope className="h-3.5 w-3.5" />
+                </div>
+                <span className="text-[10px] font-semibold leading-tight text-foreground">
+                  Direct to Your Dentist
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+                  <Smartphone className="h-3.5 w-3.5" />
+                </div>
+                <span className="text-[10px] font-semibold leading-tight text-foreground">
+                  No App Needed
+                </span>
+              </div>
+            </div>
+
             <div className="mt-4 border-t border-border/70 pt-4 text-center">
               <Link
                 href="/login"
@@ -288,6 +320,45 @@ export default function PatientLoginPage() {
                 Select a follow-up below to submit photos, check off daily care tasks, or message your dentist.
               </p>
             </div>
+
+            {/* Recovery Summary Strip */}
+            {followUps.length > 0 && (() => {
+              const activeCount = followUps.filter((f) => f.status !== 'completed').length;
+              const completedCount = followUps.filter((f) => f.status === 'completed').length;
+              const totalTasksDone = followUps.reduce(
+                (sum, f) => sum + (f.careChecklist || []).filter((c) => c.completed).length,
+                0,
+              );
+              return (
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-2xl border border-sky-200/80 bg-sky-50/70 p-3 text-center dark:border-sky-800/70 dark:bg-sky-950/40">
+                    <p className="text-lg font-bold text-sky-700 dark:text-sky-300">
+                      {activeCount}
+                    </p>
+                    <p className="mt-0.5 text-[10px] font-semibold leading-tight text-sky-900/80 dark:text-sky-200/80">
+                      Active Check-Ins
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-3 text-center dark:border-emerald-800/70 dark:bg-emerald-950/40">
+                    <p className="inline-flex items-center justify-center gap-1 text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="h-4 w-4" />
+                      {completedCount}
+                    </p>
+                    <p className="mt-0.5 text-[10px] font-semibold leading-tight text-emerald-900/80 dark:text-emerald-200/80">
+                      Completed
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-teal-200/80 bg-teal-50/70 p-3 text-center dark:border-teal-800/70 dark:bg-teal-950/40">
+                    <p className="text-lg font-bold text-teal-700 dark:text-teal-300">
+                      {totalTasksDone}
+                    </p>
+                    <p className="mt-0.5 text-[10px] font-semibold leading-tight text-teal-900/80 dark:text-teal-200/80">
+                      Checklist Tasks Done
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
 
             {followUps.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-border bg-surface/70 px-6 py-12 text-center">
