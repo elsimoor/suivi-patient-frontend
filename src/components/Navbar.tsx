@@ -12,8 +12,16 @@ export function Navbar() {
   const router = useRouter();
   const { theme, toggleTheme, mounted } = useTheme();
 
-  // Hide navbar completely on patient portal and login routes for a clean experience
-  if (pathname?.startsWith('/portal') || pathname === '/login') {
+  // Hide top legacy navbar inside the dentist sidebar workspace, patient portal, and login routes
+  if (
+    pathname?.startsWith('/portal') ||
+    pathname?.startsWith('/dashboard') ||
+    pathname?.startsWith('/patients') ||
+    pathname?.startsWith('/messages') ||
+    pathname?.startsWith('/settings') ||
+    pathname?.startsWith('/follow-ups') ||
+    pathname === '/login'
+  ) {
     return null;
   }
 

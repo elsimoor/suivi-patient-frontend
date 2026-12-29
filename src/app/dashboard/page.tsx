@@ -8,6 +8,7 @@ import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   BarChart3,
   Calendar,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
   KeyRound,
   Lock,
   MessageCircle,
+  MessageSquareText,
   Plus,
   RefreshCw,
   Search,
@@ -32,7 +34,12 @@ import { Card } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { CreateFollowUpModal } from '@/components/CreateFollowUpModal';
-import { getAnalyticsSummary, getHealth, listFollowUps } from '@/lib/api';
+import {
+  getAnalyticsSummary,
+  getDentistDisplayName,
+  getHealth,
+  listFollowUps,
+} from '@/lib/api';
 import {
   getAngleLabel,
   type AnalyticsSummary,
@@ -66,6 +73,15 @@ function isFollowUpOverdue(item: FollowUp): boolean {
   return !Number.isNaN(due) && due < Date.now();
 }
 
+function getLatestPain(item: FollowUp): number | null {
+  if (!item.submissions || item.submissions.length === 0) return null;
+  for (let i = item.submissions.length - 1; i >= 0; i -= 1) {
+    const level = item.submissions[i]?.painLevel;
+    if (typeof level === 'number' && level > 0) return level;
+  }
+  return null;
+}
+
 export default function DashboardPage() {
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
@@ -75,6 +91,12 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [dentistName, setDentistName] = useState('Dr. Monir');
+
+  useEffect(() => {
+    const cached = getDentistDisplayName();
+    if (cached) setDentistName(cached);
+  }, []);
 
   const loadData = useCallback(async (isRefresh = false) => {
     try {
@@ -122,6 +144,36 @@ export default function DashboardPage() {
     return counts;
   }, [followUps]);
 
+  const attentionCases = useMemo(() => {
+    const flagged: {
+      followUp: FollowUp;
+      reasons: { label: string; tone: 'rose' | 'amber' | 'orange' }[];
+    }[] = [];
+
+    for (const item of followUps) {
+      if (item.status === 'completed') continue;
+      const reasons: { label: string; tone: 'rose' | 'amber' | 'orange' }[] = [];
+      if (isFollowUpOverdue(item)) {
+        reasons.push({ label: 'Overdue', tone: 'rose' });
+      }
+      if (item.status === 'needs_retake') {
+        reasons.push({ label: 'Needs Retake', tone: 'amber' });
+      }
+      const pain = getLatestPain(item);
+      if (pain !== null && pain >= 7) {
+        reasons.push({ label: `High Pain ${pain}/10`, tone: 'orange' });
+      }
+      if (reasons.length > 0) {
+        flagged.push({ followUp: item, reasons });
+      }
+    }
+
+    return flagged.slice(0, 6);
+  }, [followUps]);
+
+  const totalDistribution =
+    stats.pending + stats.photos_received + stats.needs_retake + stats.completed;
+
   const filteredFollowUps = useMemo(() => {
     const q = search.trim().toLowerCase();
     return followUps.filter((item) => {
@@ -167,65 +219,156 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Header */}
-      <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/60 dark:text-teal-300">
-              <Sparkles className="h-3 w-3" />
-              Dentist Review Portal
-            </span>
-            {storageMode === 'firebase' && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300">
-                <Cloud className="h-3 w-3" />
-                Firebase Storage
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      {/* Hero Greeting Banner */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28 }}
+        className="relative mb-6 overflow-hidden rounded-3xl border border-sky-200/70 bg-gradient-to-br from-sky-600 via-sky-600 to-teal-500 p-6 text-white shadow-soft dark:border-sky-800/60 dark:from-sky-900 dark:via-slate-900 dark:to-teal-950 sm:p-7"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-teal-300/20 blur-3xl"
+        />
+
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
+                <Sparkles className="h-3 w-3" />
+                Command Center
               </span>
-            )}
-            {storageMode === 'local' && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300">
-                <HardDrive className="h-3 w-3" />
-                Local Dev Fallback
-              </span>
-            )}
+              {storageMode === 'firebase' && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-xs font-medium text-emerald-50 ring-1 ring-emerald-300/30">
+                  <Cloud className="h-3 w-3" />
+                  Firebase Storage Live
+                </span>
+              )}
+              {storageMode === 'local' && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/25 px-2.5 py-0.5 text-xs font-medium text-amber-50 ring-1 ring-amber-300/30">
+                  <HardDrive className="h-3 w-3" />
+                  Local Dev Storage
+                </span>
+              )}
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              Welcome back, {dentistName}
+            </h1>
+            <p className="mt-1.5 max-w-2xl text-sm text-sky-50/90">
+              Review healing progress, catch overdue or high-pain alerts early, and coordinate
+              remote care with your patients from one calm workspace.
+            </p>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Remote Follow-Ups
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Monitor patient healing, review submitted photos & videos, manage recovery checklists, and message patients directly.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/portal/login"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 dark:hover:border-teal-700 dark:hover:bg-teal-950/50 dark:hover:text-teal-300"
-          >
-            <KeyRound className="h-4 w-4" />
-            Patient Login
-          </Link>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => loadData(true)}
-            loading={refreshing}
-          >
-            <RefreshCw className="h-4 w-4" />
-            Refresh
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus className="h-4 w-4" />
-            New Follow-Up Request
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="border-0 bg-white text-sky-700 shadow-sm hover:bg-sky-50 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+            >
+              <Plus className="h-4 w-4" />
+              New Follow-Up
+            </Button>
+            <Link
+              href="/messages"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold text-white ring-1 ring-white/25 backdrop-blur-sm transition-colors hover:bg-white/25"
+            >
+              <MessageSquareText className="h-4 w-4" />
+              Open Inbox
+            </Link>
+            <button
+              type="button"
+              onClick={() => loadData(true)}
+              disabled={refreshing}
+              title="Refresh dashboard"
+              aria-label="Refresh dashboard"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-sm transition-colors hover:bg-white/25 disabled:opacity-60"
+            >
+              <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+            </button>
+          </div>
         </div>
-      </div>
+      </motion.div>
 
-      {/* Analytics Strip */}
+      {/* Attention Needed Strip */}
+      {!loading && attentionCases.length > 0 && (
+        <motion.section
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24 }}
+          className="mb-6 rounded-2xl border border-rose-200/80 bg-rose-50/60 p-4 dark:border-rose-900/60 dark:bg-rose-950/25"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-100 text-rose-600 dark:bg-rose-900/50 dark:text-rose-300">
+                <AlertTriangle className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Attention Needed
+                </h2>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {attentionCases.length} active case{attentionCases.length === 1 ? '' : 's'} flagged for overdue, retake, or high pain (≥ 7/10)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('overdue')}
+              className="text-xs font-semibold text-rose-700 hover:underline dark:text-rose-300"
+            >
+              Filter Overdue →
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+            {attentionCases.map(({ followUp, reasons }) => (
+              <div
+                key={followUp._id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-white/80 bg-white px-3.5 py-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {followUp.patientName}
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {reasons.map((r) => (
+                      <span
+                        key={r.label}
+                        className={cn(
+                          'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                          r.tone === 'rose' &&
+                            'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
+                          r.tone === 'amber' &&
+                            'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
+                          r.tone === 'orange' &&
+                            'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300',
+                        )}
+                      >
+                        {r.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <Link
+                  href={`/follow-ups/${followUp._id}`}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+                >
+                  Review
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            ))}
+          </div>
+        </motion.section>
+      )}
+
+      {/* Analytics KPI Strip */}
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <AnalyticsTile
           label="Response Rate"
@@ -269,6 +412,98 @@ export default function DashboardPage() {
           className="col-span-2 sm:col-span-1"
         />
       </div>
+
+      {/* Visual Status Distribution Bar */}
+      <Card className="mb-6 p-4 dark:bg-slate-900">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Status Distribution
+          </p>
+          <p className="text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">{totalDistribution}</span> total follow-up
+            {totalDistribution === 1 ? '' : 's'}
+          </p>
+        </div>
+        {loading ? (
+          <Skeleton className="h-3.5 w-full rounded-full" />
+        ) : totalDistribution === 0 ? (
+          <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" />
+        ) : (
+          <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            {[
+              { key: 'pending', count: stats.pending, color: 'bg-sky-500', label: 'Pending' },
+              {
+                key: 'photos_received',
+                count: stats.photos_received,
+                color: 'bg-teal-500',
+                label: 'Photos Received',
+              },
+              {
+                key: 'needs_retake',
+                count: stats.needs_retake,
+                color: 'bg-amber-500',
+                label: 'Needs Retake',
+              },
+              {
+                key: 'completed',
+                count: stats.completed,
+                color: 'bg-emerald-500',
+                label: 'Completed',
+              },
+            ].map((seg) => {
+              if (seg.count === 0) return null;
+              const pct = (seg.count / totalDistribution) * 100;
+              return (
+                <button
+                  key={seg.key}
+                  type="button"
+                  onClick={() => setActiveTab(seg.key as FilterTab)}
+                  style={{ width: `${pct}%` }}
+                  title={`${seg.label}: ${seg.count} (${Math.round(pct)}%)`}
+                  className={cn(
+                    'h-full transition-all duration-300 hover:opacity-85',
+                    seg.color,
+                  )}
+                />
+              );
+            })}
+          </div>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+          {[
+            { key: 'pending', label: 'Pending', count: stats.pending, dot: 'bg-sky-500' },
+            {
+              key: 'photos_received',
+              label: 'Photos Received',
+              count: stats.photos_received,
+              dot: 'bg-teal-500',
+            },
+            {
+              key: 'needs_retake',
+              label: 'Needs Retake',
+              count: stats.needs_retake,
+              dot: 'bg-amber-500',
+            },
+            {
+              key: 'completed',
+              label: 'Completed',
+              count: stats.completed,
+              dot: 'bg-emerald-500',
+            },
+          ].map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setActiveTab(item.key as FilterTab)}
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+            >
+              <span className={cn('h-2.5 w-2.5 rounded-full', item.dot)} />
+              <span>{item.label}</span>
+              <span className="font-semibold text-foreground">{item.count}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
 
       {/* Status Stats Row */}
       <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -317,7 +552,7 @@ export default function DashboardPage() {
 
       {/* Filter & Search Bar */}
       <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-surface p-1 shadow-sm">
+        <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-surface p-1 shadow-sm dark:bg-slate-900">
           {FILTER_TABS.map((tab) => {
             const active = activeTab === tab.key;
             const count =
@@ -364,7 +599,7 @@ export default function DashboardPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search patient, phone, email..."
-            className="pl-10"
+            className="pl-10 dark:bg-slate-900"
           />
         </div>
       </div>
@@ -373,7 +608,7 @@ export default function DashboardPage() {
       {loading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((idx) => (
-            <Card key={idx} className="p-5">
+            <Card key={idx} className="p-5 dark:bg-slate-900">
               <div className="mb-4 flex items-center justify-between">
                 <Skeleton className="h-5 w-36" />
                 <Skeleton className="h-5 w-24 rounded-full" />
@@ -392,7 +627,7 @@ export default function DashboardPage() {
           ))}
         </div>
       ) : filteredFollowUps.length === 0 ? (
-        <Card className="flex flex-col items-center justify-center border-dashed px-6 py-16 text-center">
+        <Card className="flex flex-col items-center justify-center border-dashed px-6 py-16 text-center dark:bg-slate-900">
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
             <Cloud className="h-7 w-7" />
           </div>
@@ -438,7 +673,7 @@ export default function DashboardPage() {
               >
                 <Card
                   className={cn(
-                    'group flex h-full flex-col justify-between p-5 transition-all hover:border-sky-300/80 hover:shadow-soft dark:hover:border-sky-700/80',
+                    'group flex h-full flex-col justify-between p-5 transition-all hover:border-sky-300/80 hover:shadow-soft dark:bg-slate-900 dark:hover:border-sky-700/80',
                     overdue && 'border-rose-200/90 dark:border-rose-900/70',
                   )}
                 >
@@ -548,7 +783,7 @@ export default function DashboardPage() {
                       onClick={() => handleCopyLink(item)}
                       title="Copy Magic Link"
                       aria-label="Copy Magic Link"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-muted-foreground transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 dark:hover:border-sky-700 dark:hover:bg-sky-950/60 dark:hover:text-sky-300"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-muted-foreground transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 dark:bg-slate-950/50 dark:hover:border-sky-700 dark:hover:bg-sky-950/60 dark:hover:text-sky-300"
                     >
                       <Copy className="h-4 w-4" />
                     </button>
@@ -559,7 +794,7 @@ export default function DashboardPage() {
                       rel="noreferrer"
                       title="Send via WhatsApp"
                       aria-label="Send via WhatsApp"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/60"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-50 dark:bg-slate-950/50 dark:text-emerald-400 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/60"
                     >
                       <MessageCircle className="h-4 w-4" />
                     </a>
@@ -616,7 +851,7 @@ function AnalyticsTile({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'flex items-center gap-3 rounded-2xl border border-border/80 bg-gradient-to-br from-surface to-surface-muted/40 px-3.5 py-3 text-left shadow-sm transition-all',
+        'flex items-center gap-3 rounded-2xl border border-border/80 bg-white px-3.5 py-3 text-left shadow-sm transition-all dark:bg-slate-900',
         onClick && 'hover:border-rose-300 hover:shadow-soft dark:hover:border-rose-700',
         className,
       )}
@@ -666,7 +901,7 @@ function StatCard({
       type="button"
       onClick={onClick}
       className={cn(
-        'flex items-center gap-3.5 rounded-2xl border border-border bg-surface p-4 text-left shadow-card transition-all hover:border-sky-300/80 hover:shadow-soft dark:hover:border-sky-700/80',
+        'flex items-center gap-3.5 rounded-2xl border border-border bg-white p-4 text-left shadow-card transition-all hover:border-sky-300/80 hover:shadow-soft dark:bg-slate-900 dark:hover:border-sky-700/80',
         className,
       )}
     >

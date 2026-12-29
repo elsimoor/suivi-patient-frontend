@@ -3,11 +3,14 @@ import type {
   ChecklistActionPayload,
   ChecklistItem,
   CreateFollowUpPayload,
+  DentistProfile,
+  DirectoryPatient,
   FollowUp,
   FollowUpMessage,
   FollowUpStatus,
   FollowUpSubmission,
   HealthResponse,
+  InboxThread,
   MyPortalFollowUpsResponse,
   PatientLoginResponse,
   PortalFollowUp,
@@ -21,6 +24,7 @@ export const PATIENT_SESSION_TOKEN_KEY = 'suivi_patient_session_token';
 export const PATIENT_SESSION_USERNAME_KEY = 'suivi_patient_username';
 export const DENTIST_SESSION_TOKEN_KEY = 'suivi_dentist_session_token';
 export const DENTIST_SESSION_EMAIL_KEY = 'suivi_dentist_email';
+export const DENTIST_SESSION_DISPLAY_NAME_KEY = 'suivi_dentist_display_name';
 
 export function getDentistSessionToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -40,11 +44,23 @@ export function getDentistSessionEmail(): string | null {
   }
 }
 
-export function setDentistSession(token: string, email: string): void {
+export function getDentistDisplayName(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(DENTIST_SESSION_DISPLAY_NAME_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setDentistSession(token: string, email: string, displayName?: string): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(DENTIST_SESSION_TOKEN_KEY, token);
     window.localStorage.setItem(DENTIST_SESSION_EMAIL_KEY, email);
+    if (displayName) {
+      window.localStorage.setItem(DENTIST_SESSION_DISPLAY_NAME_KEY, displayName);
+    }
   } catch {
     // ignore storage errors
   }
@@ -55,6 +71,7 @@ export function clearDentistSession(): void {
   try {
     window.localStorage.removeItem(DENTIST_SESSION_TOKEN_KEY);
     window.localStorage.removeItem(DENTIST_SESSION_EMAIL_KEY);
+    window.localStorage.removeItem(DENTIST_SESSION_DISPLAY_NAME_KEY);
   } catch {
     // ignore storage errors
   }
@@ -193,17 +210,28 @@ export async function getHealth(): Promise<HealthResponse> {
 export async function dentistLogin(
   email: string,
   password: string
-): Promise<{ token: string; email: string }> {
-  const data = await request<{ token: string; email: string }>('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
-  setDentistSession(data.token, data.email);
+): Promise<{ token: string; email: string; role?: string; displayName?: string }> {
+  const data = await request<{ token: string; email: string; role?: string; displayName?: string }>(
+    '/api/auth/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    },
+  );
+  setDentistSession(data.token, data.email, data.displayName);
   return data;
 }
 
-export async function getDentistMe(): Promise<{ authenticated: boolean; email: string }> {
-  return request<{ authenticated: boolean; email: string }>('/api/auth/me');
+export async function getDentistMe(): Promise<DentistProfile> {
+  return request<DentistProfile>('/api/auth/me');
+}
+
+export async function getPatientDirectory(): Promise<{ patients: DirectoryPatient[] }> {
+  return request<{ patients: DirectoryPatient[] }>('/api/follow-ups/patients/directory');
+}
+
+export async function getMessagesInbox(): Promise<{ threads: InboxThread[] }> {
+  return request<{ threads: InboxThread[] }>('/api/follow-ups/messages/inbox');
 }
 
 export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {

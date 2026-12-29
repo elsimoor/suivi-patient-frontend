@@ -206,6 +206,47 @@ export interface PatientLoginResponse {
   followUps: PortalFollowUp[];
 }
 
+export interface DentistProfile {
+  authenticated?: boolean;
+  role?: 'dentist' | string;
+  email: string;
+  displayName?: string;
+}
+
+export interface DirectoryPatient {
+  id?: string;
+  key?: string;
+  localPatientId?: string;
+  patientName: string;
+  patientPhone?: string;
+  patientEmail?: string;
+  hasLogin?: boolean;
+  requireLogin?: boolean;
+  username?: string;
+  totalFollowUps: number;
+  activeFollowUps: number;
+  completedFollowUps: number;
+  overdueCount: number;
+  latestStatus?: FollowUpStatus;
+  latestPainLevel?: number | null;
+  latestFollowUpId?: string;
+  latestUpdatedAt?: string;
+}
+
+export interface InboxThread {
+  followUpId: string;
+  patientName: string;
+  patientPhone?: string;
+  patientEmail?: string;
+  status: FollowUpStatus;
+  messageCount: number;
+  lastMessage?: FollowUpMessage | null;
+  lastMessageAt?: string;
+  messages: FollowUpMessage[];
+  unreadCount?: number;
+  updatedAt?: string;
+}
+
 export interface MyPortalFollowUpsResponse {
   username: string;
   followUps: PortalFollowUp[];

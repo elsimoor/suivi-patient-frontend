@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import {
@@ -46,10 +46,46 @@ const schema = z.object({
   painScaleRequired: z.boolean(),
 });
 
+export const DEFAULT_INSTRUCTIONS_STORAGE_KEY = 'suivi_default_instructions';
+export const DEFAULT_CHECKLIST_STORAGE_KEY = 'suivi_default_checklist';
+
+const FALLBACK_INSTRUCTIONS =
+  'Please take clear, well-lit photos of the requested angles so we can check your healing progress.';
+
+function readDefaultInstructions(): string {
+  if (typeof window === 'undefined') return FALLBACK_INSTRUCTIONS;
+  try {
+    const saved = window.localStorage.getItem(DEFAULT_INSTRUCTIONS_STORAGE_KEY);
+    return saved && saved.trim() ? saved : FALLBACK_INSTRUCTIONS;
+  } catch {
+    return FALLBACK_INSTRUCTIONS;
+  }
+}
+
+function readDefaultChecklist(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(DEFAULT_CHECKLIST_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface InitialFollowUpPatient {
+  patientName?: string;
+  patientPhone?: string;
+  patientEmail?: string;
+  localPatientId?: string;
+}
+
 interface CreateFollowUpModalProps {
   open: boolean;
   onClose: () => void;
   onCreated: (followUp: FollowUp) => void;
+  initialPatient?: InitialFollowUpPatient | null;
 }
 
 function generatePassword(length = 8): string {
@@ -61,13 +97,16 @@ function generatePassword(length = 8): string {
   return result;
 }
 
-export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUpModalProps) {
+export function CreateFollowUpModal({
+  open,
+  onClose,
+  onCreated,
+  initialPatient,
+}: CreateFollowUpModalProps) {
   const [patientName, setPatientName] = useState('');
   const [patientPhone, setPatientPhone] = useState('');
   const [patientEmail, setPatientEmail] = useState('');
-  const [instructions, setInstructions] = useState(
-    'Please take clear, well-lit photos of the requested angles so we can check your healing progress.',
-  );
+  const [instructions, setInstructions] = useState(FALLBACK_INSTRUCTIONS);
   const [dueDate, setDueDate] = useState('');
   const [requestedAngles, setRequestedAngles] = useState<DentalAngle[]>(['frontal', 'lower_occlusal']);
   const [requireVideo, setRequireVideo] = useState(false);
@@ -92,13 +131,22 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
   const [copied, setCopied] = useState(false);
   const [copiedCreds, setCopiedCreds] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    setInstructions(readDefaultInstructions());
+    setChecklistItems(readDefaultChecklist());
+    if (initialPatient) {
+      setPatientName(initialPatient.patientName || '');
+      setPatientPhone(initialPatient.patientPhone || '');
+      setPatientEmail(initialPatient.patientEmail || '');
+    }
+  }, [open, initialPatient]);
+
   const resetForm = () => {
     setPatientName('');
     setPatientPhone('');
     setPatientEmail('');
-    setInstructions(
-      'Please take clear, well-lit photos of the requested angles so we can check your healing progress.',
-    );
+    setInstructions(readDefaultInstructions());
     setDueDate('');
     setRequestedAngles(['frontal', 'lower_occlusal']);
     setRequireVideo(false);
@@ -106,7 +154,7 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
     setEnableLogin(false);
     setLoginUsername('');
     setLoginPassword('');
-    setChecklistItems([]);
+    setChecklistItems(readDefaultChecklist());
     setCustomChecklistTask('');
     setErrors({});
     setCreatedFollowUp(null);
@@ -200,6 +248,7 @@ export function CreateFollowUpModal({ open, onClose, onCreated }: CreateFollowUp
           : undefined;
 
       const created = await createFollowUp({
+        localPatientId: initialPatient?.localPatientId || undefined,
         patientName: parsed.data.patientName,
         patientPhone: parsed.data.patientPhone || undefined,
         patientEmail: parsed.data.patientEmail || undefined,
