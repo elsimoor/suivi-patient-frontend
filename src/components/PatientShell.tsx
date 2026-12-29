@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import {
   CalendarCheck2,
   ClipboardCheck,
@@ -20,7 +21,7 @@ export type PatientView = 'overview' | 'checkins' | 'care' | 'messages' | 'faq';
 
 interface PatientShellProps {
   activeView: PatientView;
-  onSelectView: (view: PatientView) => void;
+  onSelectView?: (view: PatientView) => void;
   patientName: string;
   username: string;
   unreadCount?: number;
@@ -62,7 +63,16 @@ export function PatientShell({
   onSignOut,
   children,
 }: PatientShellProps) {
+  const router = useRouter();
   const { theme, toggleTheme, mounted } = useTheme();
+
+  const handleSelect = (view: PatientView) => {
+    if (onSelectView) {
+      onSelectView(view);
+    } else {
+      router.push(view === 'overview' ? '/portal/dashboard' : `/portal/dashboard?view=${view}`);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-sky-50/50 via-slate-50 to-teal-50/30 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900/90">
@@ -110,7 +120,7 @@ export function PatientShell({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onSelectView(item.id)}
+                onClick={() => handleSelect(item.id)}
                 className={cn(
                   'relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all duration-150',
                   active
@@ -270,7 +280,7 @@ export function PatientShell({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onSelectView(item.id)}
+                onClick={() => handleSelect(item.id)}
                 className={cn(
                   'relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[10px] font-semibold transition-colors',
                   active

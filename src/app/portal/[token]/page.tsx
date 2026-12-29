@@ -34,10 +34,12 @@ import { Textarea } from '@/components/ui/Textarea';
 import { AngleSilhouette } from '@/components/AngleSilhouette';
 import { PainTrendChart } from '@/components/PainTrendChart';
 import { PatientCameraModal } from '@/components/PatientCameraModal';
+import { PatientShell } from '@/components/PatientShell';
 import {
   clearPatientSession,
   getMediaUrl,
   getPatientSessionToken,
+  getPatientSessionUsername,
   getPortalFollowUp,
   patientLogin,
   sendPatientMessage,
@@ -568,54 +570,48 @@ export default function PatientPortalPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-14">
-      <div className="mx-auto max-w-lg px-4 pt-6">
-        {/* Minimal header */}
-        <header className="mb-5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-600 to-teal-500 text-white shadow-sm">
-              <HeartPulse className="h-5 w-5" />
+    <PatientShell
+      activeView="checkins"
+      patientName={portal.patientName}
+      username={getPatientSessionUsername() || portal.patientName}
+      unreadCount={messages.filter((m) => m.sender === 'dentist').length}
+      checklistRemaining={Math.max(0, checklist.length - completedChecklistCount)}
+      onSignOut={handleSignOut}
+    >
+      <div className="mx-auto max-w-4xl">
+        {/* Hero Header Banner matching Patient Dashboard */}
+        <div className="mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-sky-600 via-sky-500 to-teal-500 p-6 text-white shadow-soft">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <Link
+                  href="/portal/dashboard"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/30"
+                >
+                  ← Back to Dashboard
+                </Link>
+                {portal.dueDate && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-sky-50 backdrop-blur-sm">
+                    Due {formatDate(portal.dueDate)}
+                  </span>
+                )}
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                Hi, {portal.patientName.split(' ')[0]}
+              </h1>
+              <p className="mt-1 text-sm text-sky-50/90">
+                Stay connected with your dental clinic throughout your recovery.
+              </p>
             </div>
-            <div className="leading-tight">
-              <p className="text-sm font-semibold text-foreground">Dental Follow-Up</p>
-              <p className="text-[11px] text-muted-foreground">Private & Secure</p>
+            <div className="hidden sm:flex flex-col items-end gap-1 rounded-2xl bg-white/15 px-4 py-3 text-right backdrop-blur-sm">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-100">
+                Guided Photos
+              </span>
+              <span className="text-2xl font-bold tabular-nums">
+                {Object.keys(angleFiles).length}/{requestedAngles.length || 0}
+              </span>
             </div>
           </div>
-
-          <div className="flex items-center gap-1.5">
-            <Link
-              href="/portal/login"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <KeyRound className="h-3 w-3" />
-              Account
-            </Link>
-            {hasSession && (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                title="Sign Out"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted-foreground transition-colors hover:text-rose-600"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </header>
-
-        {/* Greeting */}
-        <div className="mb-4">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Hi, {portal.patientName.split(' ')[0]}
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Stay connected with your dental clinic throughout your recovery.
-          </p>
-          {portal.dueDate && (
-            <p className="mt-1 text-xs font-medium text-sky-700 dark:text-sky-300">
-              Requested by {formatDate(portal.dueDate)}
-            </p>
-          )}
         </div>
 
         {/* Visual Recovery Journey Stepper */}
@@ -1437,6 +1433,6 @@ export default function PatientPortalPage() {
           }
         }}
       />
-    </div>
+    </PatientShell>
   );
 }
