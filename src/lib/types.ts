@@ -239,6 +239,24 @@ export interface NextRoundResponse {
   smsUrl: string;
 }
 
+export interface TimelineNode {
+  _id: string;
+  roundNumber: number;
+  status: FollowUpStatus;
+  createdAt: string;
+  dueDate: string | null;
+  photoCount: number;
+  submissionCount: number;
+  latestPainLevel: number | null;
+  instructionsPreview: string;
+}
+
+export interface TimelineResponse {
+  rootId: string;
+  currentId: string;
+  nodes: TimelineNode[];
+}
+
 export type PortalResponse =
   | {
       requiresAuth: true;

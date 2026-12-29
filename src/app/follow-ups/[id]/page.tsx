@@ -40,6 +40,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ComparisonViewer } from '@/components/ComparisonViewer';
+import { FollowUpTimelineBar } from '@/components/FollowUpTimelineBar';
 import { PainTrendChart } from '@/components/PainTrendChart';
 import {
   deleteFollowUp,
@@ -513,7 +514,7 @@ export default function FollowUpDetailPage() {
       {/* Top breadcrumb */}
       <div className="flex items-center justify-between gap-4">
         <Link
-          href="/"
+          href="/dashboard"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -531,6 +532,12 @@ export default function FollowUpDetailPage() {
           Delete
         </Button>
       </div>
+
+      {/* Interactive Request Version / Timeline Node Bar */}
+      <FollowUpTimelineBar
+        followUpId={followUp._id}
+        onRequestNext={handleOpenNextRound}
+      />
 
       {/* Patient Header & Magic Link Bar */}
       <Card className="overflow-hidden">

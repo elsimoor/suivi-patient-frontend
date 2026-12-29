@@ -18,6 +18,7 @@ import type {
   PatientLoginResponse,
   PortalFollowUp,
   PortalResponse,
+  TimelineResponse,
   UpdateCredentialsPayload,
   UpdateCredentialsResponse,
   UpdateFollowUpStatusPayload,
@@ -486,6 +487,12 @@ export async function markPatientNotificationsRead(
     headers: getPatientSessionHeaders(),
     body: JSON.stringify(id ? { id } : {}),
   });
+}
+
+export async function getFollowUpTimeline(id: string): Promise<TimelineResponse> {
+  return request<TimelineResponse>(
+    `/api/follow-ups/${encodeURIComponent(id)}/timeline`,
+  );
 }
 
 export async function requestNextRound(
