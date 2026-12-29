@@ -349,14 +349,25 @@ export async function deleteFollowUp(id: string): Promise<{ deleted?: boolean; m
   });
 }
 
+export interface SmartLoginResponse extends Partial<PatientLoginResponse> {
+  role?: 'dentist' | 'patient';
+  dentistToken?: string;
+  email?: string;
+  displayName?: string;
+}
+
 export async function patientLogin(
   username: string,
   password: string,
-): Promise<PatientLoginResponse> {
-  const res = await request<PatientLoginResponse>('/api/portal/login', {
+): Promise<SmartLoginResponse> {
+  const res = await request<SmartLoginResponse>('/api/portal/login', {
     method: 'POST',
     body: JSON.stringify({ username, password }),
   });
+  if (res.role === 'dentist' && res.dentistToken && res.email) {
+    setDentistSession(res.dentistToken, res.email, res.displayName);
+    return res;
+  }
   if (res.sessionToken) {
     setPatientSession(res.sessionToken, res.username || username);
   }

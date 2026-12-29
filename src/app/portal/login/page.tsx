@@ -100,6 +100,11 @@ export default function PatientLoginPage() {
       setSubmitting(true);
       const res = await patientLogin(username.trim(), password);
       setPassword('');
+      if (res.role === 'dentist' && res.dentistToken) {
+        toast.success(`Welcome back, ${res.displayName || 'Doctor'}!`);
+        router.replace('/dashboard');
+        return;
+      }
       toast.success('Signed in to your patient portal');
       if (nextPath) {
         router.replace(nextPath);
