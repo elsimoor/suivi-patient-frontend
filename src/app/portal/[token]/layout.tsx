@@ -1,0 +1,163 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { useParams, usePathname, useRouter } from 'next/navigation';
+import { Camera, CheckSquare, History, MessageSquare } from 'lucide-react';
+import { PatientShell, type PatientView } from '@/components/PatientShell';
+import { PortalTokenProvider, usePortalToken } from '@/components/portal/PortalTokenContext';
+import { cn } from '@/lib/utils';
+
+function getActiveView(pathname: string, token: string): PatientView {
+  const base = `/portal/${token}`;
+  if (pathname === `${base}/overview` || pathname.startsWith(`${base}/overview/`)) {
+    return 'overview';
+  }
+  if (pathname === `${base}/care` || pathname.startsWith(`${base}/care/`)) {
+    return 'care';
+  }
+  if (pathname === `${base}/messages` || pathname.startsWith(`${base}/messages/`)) {
+    return 'messages';
+  }
+  if (pathname === `${base}/faq` || pathname.startsWith(`${base}/faq/`)) {
+    return 'faq';
+  }
+  return 'checkins';
+}
+
+function getRouteForView(view: PatientView, token: string): string {
+  const base = `/portal/${token}`;
+  switch (view) {
+    case 'overview':
+      return `${base}/overview`;
+    case 'care':
+      return `${base}/care`;
+    case 'messages':
+      return `${base}/messages`;
+    case 'faq':
+      return `${base}/faq`;
+    case 'checkins':
+    default:
+      return base;
+  }
+}
+
+function PortalTokenLayoutInner({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname() || '';
+  const {
+    token,
+    portal,
+    sessionUsername,
+    messages,
+    checklist,
+    completedChecklistCount,
+    pastSubmissions,
+    handleSignOut,
+  } = usePortalToken();
+
+  if (!portal) return null;
+
+  const base = `/portal/${token}`;
+  const activeView = getActiveView(pathname, token);
+  const checklistRemaining = Math.max(0, checklist.length - completedChecklistCount);
+  const unreadDentistCount = messages.filter((m) => m.sender === 'dentist').length;
+
+  const showTopTabStrip =
+    pathname === base ||
+    pathname === `${base}/` ||
+    pathname === `${base}/history` ||
+    pathname.startsWith(`${base}/history/`);
+
+  const topTabs = [
+    {
+      href: base,
+      label: 'Submit',
+      icon: Camera,
+      active: pathname === base || pathname === `${base}/`,
+    },
+    {
+      href: `${base}/history`,
+      label: 'History',
+      icon: History,
+      active: pathname === `${base}/history` || pathname.startsWith(`${base}/history/`),
+      badge: pastSubmissions.length || undefined,
+    },
+    {
+      href: `${base}/care`,
+      label: 'Care Plan',
+      icon: CheckSquare,
+      active: pathname === `${base}/care` || pathname.startsWith(`${base}/care/`),
+      badge: checklistRemaining || undefined,
+    },
+    {
+      href: `${base}/messages`,
+      label: 'Messages',
+      icon: MessageSquare,
+      active: pathname === `${base}/messages` || pathname.startsWith(`${base}/messages/`),
+      badge: messages.length || undefined,
+    },
+  ];
+
+  return (
+    <PatientShell
+      activeView={activeView}
+      onSelectView={(view) => {
+        router.push(getRouteForView(view, token));
+      }}
+      patientName={portal.patientName}
+      username={sessionUsername || portal.patientName}
+      unreadCount={unreadDentistCount}
+      checklistRemaining={checklistRemaining}
+      onSignOut={handleSignOut}
+    >
+      <div className="mx-auto max-w-4xl">
+        {showTopTabStrip && (
+          <nav
+            aria-label="Portal section navigation"
+            className="sticky top-2 z-20 mb-5 grid grid-cols-4 gap-1 rounded-2xl border border-border bg-surface/95 p-1 backdrop-blur-sm"
+          >
+            {topTabs.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  className={cn(
+                    'relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[11px] font-medium transition-colors',
+                    tab.active
+                      ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
+                      : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
+                  )}
+                >
+                  <div className="relative">
+                    <Icon className="h-4 w-4" strokeWidth={1.75} />
+                    {tab.badge && tab.badge > 0 && !tab.active ? (
+                      <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-teal-700 px-1 text-[9px] font-semibold tabular-nums text-white dark:bg-teal-500 dark:text-slate-950">
+                        {tab.badge}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span>{tab.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+
+        {children}
+      </div>
+    </PatientShell>
+  );
+}
+
+export default function PortalTokenLayout({ children }: { children: React.ReactNode }) {
+  const params = useParams<{ token: string }>();
+  const token = params?.token || '';
+
+  return (
+    <PortalTokenProvider token={token}>
+      <PortalTokenLayoutInner>{children}</PortalTokenLayoutInner>
+    </PortalTokenProvider>
+  );
+}
