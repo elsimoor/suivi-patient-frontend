@@ -40,6 +40,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ComparisonViewer } from '@/components/ComparisonViewer';
+import { DentalPhotoLightbox } from '@/components/DentalPhotoLightbox';
 import { FollowUpTimelineBar } from '@/components/FollowUpTimelineBar';
 import { PainTrendChart } from '@/components/PainTrendChart';
 import {
@@ -1427,40 +1428,22 @@ export default function FollowUpDetailPage() {
         )}
       </Modal>
 
-      {/* Lightbox Modal */}
-      <AnimatePresence>
-        {lightbox && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
-            onClick={() => setLightbox(null)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
-            >
-              <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-white">
-                <span className="text-sm font-medium">{lightbox.label}</span>
-                <button
-                  type="button"
-                  onClick={() => setLightbox(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-                  aria-label="Close lightbox"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <img
-                src={lightbox.url}
-                alt={lightbox.label}
-                className="max-h-[80vh] w-full object-contain"
-              />
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* Clinical Photo Inspector Lightbox */}
+      <DentalPhotoLightbox
+        open={Boolean(lightbox)}
+        url={lightbox?.url || ''}
+        label={lightbox?.label || ''}
+        onClose={() => setLightbox(null)}
+        onRequestRetake={() => {
+          const photoLabel = lightbox?.label || 'this photo';
+          setFeedbackMessage((prev) =>
+            prev.trim()
+              ? prev
+              : `Please retake the "${photoLabel}" photo in brighter lighting with your mouth centered.`
+          );
+          void handleAction('needs_retake');
+        }}
+      />
     </div>
   );
 }

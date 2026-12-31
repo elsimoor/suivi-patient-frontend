@@ -96,10 +96,33 @@ export interface MouthFocusResult {
   reason: 'detected' | 'no_face' | 'cors_or_load' | 'unavailable';
 }
 
+function toCorsSafeImageUrl(rawUrl: string): string {
+  if (!rawUrl || rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl.startsWith('/')) {
+    return rawUrl;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'firebasestorage.googleapis.com' ||
+      host === 'storage.googleapis.com' ||
+      host.endsWith('.firebasestorage.app') ||
+      host === 'suivi-patient-backend.vercel.app'
+    ) {
+      return `/api/media-proxy?url=${encodeURIComponent(rawUrl)}`;
+    }
+  } catch {
+    // leave as-is
+  }
+  return rawUrl;
+}
+
 export async function detectMouthFocus(imageUrl: string): Promise<MouthFocusResult> {
   if (!imageUrl) return { box: null, croppedDataUrl: null, reason: 'cors_or_load' };
   const landmarker = await getMouthImageLandmarker();
   if (!landmarker) return { box: null, croppedDataUrl: null, reason: 'unavailable' };
+
+  const safeUrl = toCorsSafeImageUrl(imageUrl);
 
   return new Promise<MouthFocusResult>((resolve) => {
     const img = new Image();
@@ -145,7 +168,7 @@ export async function detectMouthFocus(imageUrl: string): Promise<MouthFocusResu
       }
     };
     img.onerror = () => resolve({ box: null, croppedDataUrl: null, reason: 'cors_or_load' });
-    img.src = imageUrl;
+    img.src = safeUrl;
   });
 }
 
