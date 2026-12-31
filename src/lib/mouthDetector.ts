@@ -90,12 +90,18 @@ export async function getMouthImageLandmarker(): Promise<FaceLandmarker | null> 
   return imageInitPromise;
 }
 
-export async function detectMouthFocus(imageUrl: string): Promise<MouthBox | null> {
-  if (!imageUrl) return null;
-  const landmarker = await getMouthImageLandmarker();
-  if (!landmarker) return null;
+export interface MouthFocusResult {
+  box: MouthBox | null;
+  croppedDataUrl: string | null;
+  reason: 'detected' | 'no_face' | 'cors_or_load' | 'unavailable';
+}
 
-  return new Promise<MouthBox | null>((resolve) => {
+export async function detectMouthFocus(imageUrl: string): Promise<MouthFocusResult> {
+  if (!imageUrl) return { box: null, croppedDataUrl: null, reason: 'cors_or_load' };
+  const landmarker = await getMouthImageLandmarker();
+  if (!landmarker) return { box: null, croppedDataUrl: null, reason: 'unavailable' };
+
+  return new Promise<MouthFocusResult>((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -103,15 +109,42 @@ export async function detectMouthFocus(imageUrl: string): Promise<MouthBox | nul
         const result = landmarker.detect(img);
         const landmarks = result.faceLandmarks?.[0];
         if (!landmarks || landmarks.length < 300) {
-          resolve(null);
+          resolve({ box: null, croppedDataUrl: null, reason: 'no_face' });
           return;
         }
-        resolve(computeMouthBox(landmarks));
+        const box = computeMouthBox(landmarks);
+
+        // Render a clean pixel-accurate cropped image onto a canvas (eliminates CSS object-contain offset bugs!)
+        let croppedDataUrl: string | null = null;
+        try {
+          const natW = img.naturalWidth || img.width;
+          const natH = img.naturalHeight || img.height;
+          if (natW > 0 && natH > 0) {
+            const sx = Math.max(0, Math.round(box.x * natW));
+            const sy = Math.max(0, Math.round(box.y * natH));
+            const sw = Math.max(1, Math.min(natW - sx, Math.round(box.width * natW)));
+            const sh = Math.max(1, Math.min(natH - sy, Math.round(box.height * natH)));
+            const canvas = document.createElement('canvas');
+            const outW = Math.min(1024, Math.max(480, sw));
+            const outH = Math.max(1, Math.round(outW * (sh / sw)));
+            canvas.width = outW;
+            canvas.height = outH;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+              croppedDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            }
+          }
+        } catch {
+          // Canvas tainted or failed — fall back to box metadata
+        }
+
+        resolve({ box, croppedDataUrl, reason: 'detected' });
       } catch {
-        resolve(null);
+        resolve({ box: null, croppedDataUrl: null, reason: 'no_face' });
       }
     };
-    img.onerror = () => resolve(null);
+    img.onerror = () => resolve({ box: null, croppedDataUrl: null, reason: 'cors_or_load' });
     img.src = imageUrl;
   });
 }

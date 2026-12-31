@@ -14,7 +14,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { getMediaUrl } from '@/lib/api';
-import { detectMouthFocus, type MouthBox } from '@/lib/mouthDetector';
+import { detectMouthFocus, type MouthFocusResult } from '@/lib/mouthDetector';
 import {
   getAngleLabel,
   type BaselinePhoto,
@@ -78,8 +78,8 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
   const [rightError, setRightError] = useState(false);
   const [focusMouth, setFocusMouth] = useState(false);
   const [detectingFocus, setDetectingFocus] = useState(false);
-  const [leftFocus, setLeftFocus] = useState<MouthBox | null>(null);
-  const [rightFocus, setRightFocus] = useState<MouthBox | null>(null);
+  const [leftFocus, setLeftFocus] = useState<MouthFocusResult | null>(null);
+  const [rightFocus, setRightFocus] = useState<MouthFocusResult | null>(null);
   const draggingRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -123,21 +123,32 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
     };
   }, [focusMouth, leftPhoto?.url, rightPhoto?.url, leftError, rightError]);
 
-  const getImageStyle = (box: MouthBox | null): React.CSSProperties => {
-    if (focusMouth && box) {
-      const originX = `${Math.round(box.centerX * 100)}%`;
-      const originY = `${Math.round(box.centerY * 100)}%`;
-      const autoScale = Math.min(3.5, Math.max(1.8, 0.85 / Math.max(box.width, 0.2)));
-      return {
-        transform: `scale(${Math.max(zoom, autoScale).toFixed(2)})`,
-        transformOrigin: `${originX} ${originY}`,
-      };
+  const getDisplayUrl = (url: string, focus: MouthFocusResult | null): string => {
+    if (focusMouth && focus?.croppedDataUrl) {
+      return focus.croppedDataUrl;
     }
-    return {
-      transform: `scale(${zoom})`,
-      transformOrigin: 'center center',
-    };
+    return url;
   };
+
+  const getImageStyle = (): React.CSSProperties => ({
+    transform: `scale(${zoom})`,
+    transformOrigin: 'center center',
+  });
+
+  const focusStatusHint = (() => {
+    if (!focusMouth || detectingFocus) return null;
+    const detectedCount =
+      (leftFocus?.croppedDataUrl ? 1 : 0) + (rightFocus?.croppedDataUrl ? 1 : 0);
+    if (detectedCount > 0) return null;
+    const reasons = [leftFocus?.reason, rightFocus?.reason].filter(Boolean);
+    if (reasons.includes('cors_or_load')) {
+      return 'Cross-origin image blocked AI mouth crop — use zoom instead.';
+    }
+    if (reasons.includes('no_face')) {
+      return 'No face/mouth landmarks detected in the selected photo(s).';
+    }
+    return null;
+  })();
 
   const updateSliderFromClientX = (clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -287,6 +298,11 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
               </select>
             </label>
           )}
+          {focusStatusHint && (
+            <span className="text-[11px] text-amber-700 dark:text-amber-400">
+              {focusStatusHint}
+            </span>
+          )}
         </div>
       </div>
 
@@ -309,10 +325,10 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
             <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-slate-950/5 dark:bg-slate-950/60">
               {leftPhoto && !leftError ? (
                 <img
-                  src={leftPhoto.url}
+                  src={getDisplayUrl(leftPhoto.url, leftFocus)}
                   alt={leftPhoto.label}
                   onError={() => setLeftError(true)}
-                  style={getImageStyle(leftFocus)}
+                  style={getImageStyle()}
                   className="h-full w-full object-contain transition-transform duration-200"
                 />
               ) : leftPhoto && leftError ? (
@@ -350,10 +366,10 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
             <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-slate-950/5 dark:bg-slate-950/60">
               {rightPhoto && !rightError ? (
                 <img
-                  src={rightPhoto.url}
+                  src={getDisplayUrl(rightPhoto.url, rightFocus)}
                   alt={rightPhoto.label}
                   onError={() => setRightError(true)}
-                  style={getImageStyle(rightFocus)}
+                  style={getImageStyle()}
                   className="h-full w-full object-contain transition-transform duration-200"
                 />
               ) : rightPhoto && rightError ? (
@@ -400,11 +416,11 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
               {/* Right image (background / full) */}
               {!rightError ? (
                 <img
-                  src={rightPhoto.url}
+                  src={getDisplayUrl(rightPhoto.url, rightFocus)}
                   alt={`New: ${rightPhoto.label}`}
                   draggable={false}
                   onError={() => setRightError(true)}
-                  style={getImageStyle(rightFocus)}
+                  style={getImageStyle()}
                   className="pointer-events-none absolute inset-0 h-full w-full object-contain transition-transform duration-200"
                 />
               ) : (
@@ -421,11 +437,11 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
               >
                 {!leftError ? (
                   <img
-                    src={leftPhoto.url}
+                    src={getDisplayUrl(leftPhoto.url, leftFocus)}
                     alt={`Initial: ${leftPhoto.label}`}
                     draggable={false}
                     onError={() => setLeftError(true)}
-                    style={getImageStyle(leftFocus)}
+                    style={getImageStyle()}
                     className="h-full w-full object-contain transition-transform duration-200"
                   />
                 ) : (
