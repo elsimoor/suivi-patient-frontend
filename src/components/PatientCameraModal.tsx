@@ -343,6 +343,7 @@ export function PatientCameraModal({
     hint: 'AI loading…',
   });
   const landmarkerRef = useRef<Awaited<ReturnType<typeof getMouthLandmarker>>>(null);
+  const lastMouthBoxRef = useRef<MouthDetectionResult['mouthBox'] | null>(null);
   const lastLockRef = useRef<number | null>(null);
   const captureRef = useRef<() => void>(() => {});
   const [quality, setQuality] = useState<{
@@ -490,6 +491,9 @@ export function PatientCameraModal({
       const lm = landmarkerRef.current;
       if (!video || !lm || video.readyState < 2) return;
       const res = analyzeMouthFrame(lm, video, performance.now(), zoom);
+      if (res.mouthBox) {
+        lastMouthBoxRef.current = res.mouthBox;
+      }
       setAiMouth(res);
     }, 350);
 
@@ -677,13 +681,26 @@ export function PatientCameraModal({
 
     const videoWidth = video.videoWidth || 1280;
     const videoHeight = video.videoHeight || 960;
-    const cropWidth = videoWidth / zoom;
-    const cropHeight = videoHeight / zoom;
-    const sx = (videoWidth - cropWidth) / 2;
-    const sy = (videoHeight - cropHeight) / 2;
 
-    canvas.width = videoWidth;
-    canvas.height = videoHeight;
+    // Prefer MediaPipe mouth bounding box so uploaded photos focus cleanly on teeth & lips
+    const box = lastMouthBoxRef.current;
+    let sx = (videoWidth - videoWidth / zoom) / 2;
+    let sy = (videoHeight - videoHeight / zoom) / 2;
+    let cropWidth = videoWidth / zoom;
+    let cropHeight = videoHeight / zoom;
+
+    if (box && box.width > 0.08 && box.height > 0.06) {
+      cropWidth = Math.max(240, Math.min(videoWidth, box.width * videoWidth));
+      cropHeight = Math.max(180, Math.min(videoHeight, box.height * videoHeight));
+      sx = Math.max(0, Math.min(videoWidth - cropWidth, box.x * videoWidth));
+      sy = Math.max(0, Math.min(videoHeight - cropHeight, box.y * videoHeight));
+    }
+
+    const outW = Math.round(Math.min(1280, Math.max(640, cropWidth)));
+    const outH = Math.round(outW * (cropHeight / cropWidth));
+
+    canvas.width = outW;
+    canvas.height = outH;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -691,10 +708,10 @@ export function PatientCameraModal({
     setCapturing(true);
 
     if (facingMode === 'user') {
-      ctx.translate(videoWidth, 0);
+      ctx.translate(outW, 0);
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(video, sx, sy, cropWidth, cropHeight, 0, 0, videoWidth, videoHeight);
+    ctx.drawImage(video, sx, sy, cropWidth, cropHeight, 0, 0, outW, outH);
 
     canvas.toBlob(
       (blob) => {

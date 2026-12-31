@@ -1,8 +1,20 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
-import { Calendar, Columns2, ImageIcon, SlidersHorizontal, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Calendar,
+  Columns2,
+  Focus,
+  ImageIcon,
+  Loader2,
+  RotateCcw,
+  SlidersHorizontal,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { getMediaUrl } from '@/lib/api';
+import { detectMouthFocus, type MouthBox } from '@/lib/mouthDetector';
 import {
   getAngleLabel,
   type BaselinePhoto,
@@ -62,6 +74,12 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
   );
   const [sliderPos, setSliderPos] = useState(50);
   const [zoom, setZoom] = useState(1);
+  const [leftError, setLeftError] = useState(false);
+  const [rightError, setRightError] = useState(false);
+  const [focusMouth, setFocusMouth] = useState(false);
+  const [detectingFocus, setDetectingFocus] = useState(false);
+  const [leftFocus, setLeftFocus] = useState<MouthBox | null>(null);
+  const [rightFocus, setRightFocus] = useState<MouthBox | null>(null);
   const draggingRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -71,6 +89,55 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
     remoteItems.find((i) => i.id === selectedRightId) ||
     remoteItems[remoteItems.length - 1] ||
     null;
+
+  useEffect(() => {
+    setLeftError(false);
+    setLeftFocus(null);
+  }, [leftPhoto?.url]);
+
+  useEffect(() => {
+    setRightError(false);
+    setRightFocus(null);
+  }, [rightPhoto?.url]);
+
+  useEffect(() => {
+    if (!focusMouth) return;
+    let cancelled = false;
+    setDetectingFocus(true);
+
+    Promise.all([
+      leftPhoto && !leftError ? detectMouthFocus(leftPhoto.url) : Promise.resolve(null),
+      rightPhoto && !rightError ? detectMouthFocus(rightPhoto.url) : Promise.resolve(null),
+    ])
+      .then(([lf, rf]) => {
+        if (cancelled) return;
+        setLeftFocus(lf);
+        setRightFocus(rf);
+      })
+      .finally(() => {
+        if (!cancelled) setDetectingFocus(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [focusMouth, leftPhoto?.url, rightPhoto?.url, leftError, rightError]);
+
+  const getImageStyle = (box: MouthBox | null): React.CSSProperties => {
+    if (focusMouth && box) {
+      const originX = `${Math.round(box.centerX * 100)}%`;
+      const originY = `${Math.round(box.centerY * 100)}%`;
+      const autoScale = Math.min(3.5, Math.max(1.8, 0.85 / Math.max(box.width, 0.2)));
+      return {
+        transform: `scale(${Math.max(zoom, autoScale).toFixed(2)})`,
+        transformOrigin: `${originX} ${originY}`,
+      };
+    }
+    return {
+      transform: `scale(${zoom})`,
+      transformOrigin: 'center center',
+    };
+  };
 
   const updateSliderFromClientX = (clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -164,6 +231,26 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
               </button>
             )}
           </div>
+
+          {/* Smart AI Mouth Focus toggle */}
+          <button
+            type="button"
+            onClick={() => setFocusMouth((v) => !v)}
+            className={cn(
+              'inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors',
+              focusMouth
+                ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-500 dark:text-slate-950'
+                : 'border-border bg-surface text-foreground hover:bg-surface-muted',
+            )}
+            title="Auto-detect and zoom onto the mouth in both photos using MediaPipe"
+          >
+            {detectingFocus ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+            ) : (
+              <Focus className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+            Focus Mouth
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -219,20 +306,27 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
                 </span>
               )}
             </div>
-            <div className="relative flex aspect-[4/3] items-center justify-center overflow-auto bg-slate-950/5 dark:bg-slate-950/60">
-              {leftPhoto ? (
+            <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-slate-950/5 dark:bg-slate-950/60">
+              {leftPhoto && !leftError ? (
                 <img
                   src={leftPhoto.url}
                   alt={leftPhoto.label}
-                  style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                  className="h-full w-full object-contain transition-transform duration-150"
+                  onError={() => setLeftError(true)}
+                  style={getImageStyle(leftFocus)}
+                  className="h-full w-full object-contain transition-transform duration-200"
                 />
+              ) : leftPhoto && leftError ? (
+                <div className="flex flex-col items-center gap-1.5 px-4 text-center text-xs text-muted-foreground">
+                  <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" strokeWidth={1.75} />
+                  <span>Initial clinic photo could not load</span>
+                  <span className="text-[11px] opacity-80">Check that the clinic image URL is accessible online.</span>
+                </div>
               ) : (
                 <div className="px-4 text-center text-xs text-muted-foreground">
                   No initial clinic photo attached
                 </div>
               )}
-              {leftPhoto && (
+              {leftPhoto && !leftError && (
                 <span className="absolute bottom-2.5 left-2.5 rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white">
                   {leftPhoto.label}
                 </span>
@@ -253,20 +347,26 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
                 </span>
               )}
             </div>
-            <div className="relative flex aspect-[4/3] items-center justify-center overflow-auto bg-slate-950/5 dark:bg-slate-950/60">
-              {rightPhoto ? (
+            <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-slate-950/5 dark:bg-slate-950/60">
+              {rightPhoto && !rightError ? (
                 <img
                   src={rightPhoto.url}
                   alt={rightPhoto.label}
-                  style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                  className="h-full w-full object-contain transition-transform duration-150"
+                  onError={() => setRightError(true)}
+                  style={getImageStyle(rightFocus)}
+                  className="h-full w-full object-contain transition-transform duration-200"
                 />
+              ) : rightPhoto && rightError ? (
+                <div className="flex flex-col items-center gap-1.5 px-4 text-center text-xs text-muted-foreground">
+                  <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" strokeWidth={1.75} />
+                  <span>Patient submission photo could not load</span>
+                </div>
               ) : (
                 <div className="px-4 text-center text-xs text-muted-foreground">
                   Waiting for patient photo
                 </div>
               )}
-              {rightPhoto && (
+              {rightPhoto && !rightError && (
                 <span className="absolute bottom-2.5 left-2.5 rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white">
                   {rightPhoto.label}
                 </span>
@@ -298,26 +398,45 @@ export function ComparisonViewer({ baselinePhotos, submissions }: ComparisonView
               className="relative aspect-[16/10] w-full cursor-ew-resize select-none overflow-hidden rounded-xl border border-border bg-slate-950 touch-none"
             >
               {/* Right image (background / full) */}
-              <img
-                src={rightPhoto.url}
-                alt={`New: ${rightPhoto.label}`}
-                draggable={false}
-                style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                className="pointer-events-none absolute inset-0 h-full w-full object-contain transition-transform duration-150"
-              />
+              {!rightError ? (
+                <img
+                  src={rightPhoto.url}
+                  alt={`New: ${rightPhoto.label}`}
+                  draggable={false}
+                  onError={() => setRightError(true)}
+                  style={getImageStyle(rightFocus)}
+                  className="pointer-events-none absolute inset-0 h-full w-full object-contain transition-transform duration-200"
+                />
+              ) : (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-slate-900 text-xs text-slate-300">
+                  <AlertCircle className="h-5 w-5 text-amber-400" strokeWidth={1.75} />
+                  <span>New photo could not load</span>
+                </div>
+              )}
 
               {/* Left image (clipped overlay) */}
               <div
-                className="pointer-events-none absolute inset-0 overflow-hidden"
+                className="pointer-events-none absolute inset-0 overflow-hidden bg-slate-950"
                 style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
               >
-                <img
-                  src={leftPhoto.url}
-                  alt={`Initial: ${leftPhoto.label}`}
-                  draggable={false}
-                  style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                  className="h-full w-full object-contain transition-transform duration-150"
-                />
+                {!leftError ? (
+                  <img
+                    src={leftPhoto.url}
+                    alt={`Initial: ${leftPhoto.label}`}
+                    draggable={false}
+                    onError={() => setLeftError(true)}
+                    style={getImageStyle(leftFocus)}
+                    className="h-full w-full object-contain transition-transform duration-200"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-slate-900 px-4 text-center text-xs text-slate-300">
+                    <AlertCircle className="h-5 w-5 text-amber-400" strokeWidth={1.75} />
+                    <span>Initial clinic photo could not load</span>
+                    <span className="text-[11px] text-slate-400">
+                      This image URL is unreachable from the browser.
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Divider handle */}
