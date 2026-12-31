@@ -641,9 +641,34 @@ export default function PatientPortalPage() {
     },
   ];
 
+  const shellActiveView =
+    activeTab === 'checklist'
+      ? 'care'
+      : activeTab === 'messages'
+        ? 'messages'
+        : 'checkins';
+
   return (
     <PatientShell
-      activeView="checkins"
+      activeView={shellActiveView}
+      onSelectView={(view) => {
+        if (hasSession) {
+          if (view === 'checkins') {
+            setActiveTab('submit');
+            return;
+          }
+          router.push(view === 'overview' ? '/portal/dashboard' : `/portal/dashboard?view=${view}`);
+          return;
+        }
+        // Magic-link mode (no login session): stay on /portal/[token] and switch tabs locally
+        if (view === 'overview' || view === 'checkins') {
+          setActiveTab(portal.status === 'photos_received' || portal.status === 'completed' ? 'history' : 'submit');
+        } else if (view === 'care' || view === 'faq') {
+          setActiveTab('checklist');
+        } else if (view === 'messages') {
+          setActiveTab('messages');
+        }
+      }}
       patientName={portal.patientName}
       username={getPatientSessionUsername() || portal.patientName}
       unreadCount={messages.filter((m) => m.sender === 'dentist').length}
@@ -656,12 +681,14 @@ export default function PatientPortalPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="mb-2 flex flex-wrap items-center gap-2">
-                <Link
-                  href="/portal/dashboard"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  ← Back to Overview
-                </Link>
+                {hasSession && (
+                  <Link
+                    href="/portal/dashboard"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    ← Back to Overview
+                  </Link>
+                )}
                 {portal.dueDate && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
                     Due {formatDate(portal.dueDate)}
