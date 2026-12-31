@@ -8,20 +8,20 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 export function Badge({ className, variant = 'default', ...props }: BadgeProps) {
   const variants: Record<NonNullable<BadgeProps['variant']>, string> = {
     default: 'bg-surface-muted text-foreground border-border',
-    sky: 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/70',
-    teal: 'bg-teal-50 text-teal-700 border-teal-200/80 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800/70',
+    sky: 'bg-[#F0F9FF] text-[#0369A1] border-[#BAE6FD] dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60',
+    teal: 'bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4] dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/60',
     amber:
-      'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/70',
+      'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
     emerald:
-      'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70',
-    rose: 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/70',
+      'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0] dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
+    rose: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA] dark:bg-red-950/40 dark:text-red-300 dark:border-red-800/60',
     outline: 'bg-transparent text-muted-foreground border-border',
   };
 
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4 whitespace-nowrap',
         variants[variant],
         className,
       )}

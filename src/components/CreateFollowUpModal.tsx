@@ -353,7 +353,7 @@ export function CreateFollowUpModal({
                 <p className="text-sm font-semibold text-teal-900 dark:text-teal-200">
                   {createdFollowUp.patientName}
                 </p>
-                <p className="mt-0.5 text-xs text-teal-700 dark:text-teal-300/90">
+                <p className="mt-0.5 text-xs text-teal-700 dark:text-teal-300/90 tabular-nums">
                   {createdFollowUp.requestedAngles.length} angle
                   {createdFollowUp.requestedAngles.length === 1 ? '' : 's'} requested
                   {createdFollowUp.requireVideo ? ' · Short video enabled' : ''}
@@ -716,69 +716,6 @@ export function CreateFollowUpModal({
             )}
           </div>
 
-          {/* Smart Recurring Check-In Scheduler */}
-          <div className="rounded-2xl border border-border bg-surface-muted/30 p-4">
-            <div className="mb-2.5 flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-              <span className="text-sm font-medium text-foreground">Check-In Schedule</span>
-              <span className="text-xs font-normal text-muted-foreground">(recurring cadence)</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { label: 'One-time', days: 0 },
-                { label: 'Every 3 days', days: 3 },
-                { label: 'Every 7 days', days: 7 },
-                { label: 'Every 14 days', days: 14 },
-                { label: 'Every 30 days', days: 30 },
-              ].map((opt) => {
-                const active = recurrenceIntervalDays === opt.days;
-                return (
-                  <button
-                    key={opt.days}
-                    type="button"
-                    onClick={() => setRecurrenceIntervalDays(opt.days)}
-                    className={cn(
-                      'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
-                      active
-                        ? 'border-sky-500 bg-sky-50 text-sky-800 shadow-sm dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
-                        : 'border-border bg-surface text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {recurrenceIntervalDays > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Total Rounds:
-                </label>
-                <div className="inline-flex items-center gap-1">
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setTotalRounds(n)}
-                      className={cn(
-                        'h-7 w-7 rounded-lg border text-xs font-semibold transition-colors',
-                        totalRounds === n
-                          ? 'border-teal-500 bg-teal-600 text-white dark:border-teal-400 dark:bg-teal-500 dark:text-slate-950'
-                          : 'border-border bg-surface text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-[11px] text-teal-700 dark:text-teal-300">
-                  {totalRounds} check-in{totalRounds === 1 ? '' : 's'} · every {recurrenceIntervalDays} days
-                </span>
-              </div>
-            )}
-          </div>
-
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-foreground">
@@ -817,8 +754,8 @@ export function CreateFollowUpModal({
             <Button type="button" variant="ghost" onClick={handleClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" loading={submitting}>
-              Create & Generate Link
+            <Button type="submit" variant="teal" loading={submitting}>
+              Create &amp; Generate Link
             </Button>
           </div>
         </form>

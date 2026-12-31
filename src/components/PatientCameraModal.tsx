@@ -890,7 +890,7 @@ export function PatientCameraModal({
                   </button>
 
                   {autoCountdown !== null && (
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white shadow-lg animate-ping">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold tabular-nums text-white ring-2 ring-white">
                       {autoCountdown}
                     </span>
                   )}

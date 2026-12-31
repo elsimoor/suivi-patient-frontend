@@ -9,7 +9,7 @@ interface AngleSilhouetteProps {
 }
 
 export function AngleSilhouette({ angle, className }: AngleSilhouetteProps) {
-  const baseClass = cn('h-24 w-24 text-sky-600 dark:text-sky-400', className);
+  const baseClass = cn('h-24 w-24 text-teal-700 dark:text-teal-400', className);
 
   switch (angle) {
     case 'frontal':

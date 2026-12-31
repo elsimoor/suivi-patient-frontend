@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   MessageSquareText,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 import {
   getDentistNotifications,
@@ -53,33 +52,33 @@ function getTypeStyle(type: NotificationType): {
     case 'submission':
       return {
         icon: Camera,
-        bgClass: 'bg-teal-100 dark:bg-teal-950/70',
-        iconClass: 'text-teal-700 dark:text-teal-300',
+        bgClass: 'bg-teal-50 dark:bg-teal-950/60',
+        iconClass: 'text-teal-700 dark:text-teal-400',
       };
     case 'message':
       return {
         icon: MessageSquareText,
-        bgClass: 'bg-sky-100 dark:bg-sky-950/70',
-        iconClass: 'text-sky-700 dark:text-sky-300',
+        bgClass: 'bg-sky-50 dark:bg-sky-950/60',
+        iconClass: 'text-sky-700 dark:text-sky-400',
       };
     case 'retake':
       return {
         icon: RotateCcw,
-        bgClass: 'bg-amber-100 dark:bg-amber-950/70',
-        iconClass: 'text-amber-700 dark:text-amber-300',
+        bgClass: 'bg-amber-50 dark:bg-amber-950/60',
+        iconClass: 'text-amber-700 dark:text-amber-400',
       };
     case 'completed':
       return {
         icon: CheckCircle2,
-        bgClass: 'bg-emerald-100 dark:bg-emerald-950/70',
-        iconClass: 'text-emerald-700 dark:text-emerald-300',
+        bgClass: 'bg-emerald-50 dark:bg-emerald-950/60',
+        iconClass: 'text-emerald-700 dark:text-emerald-400',
       };
     case 'new_request':
     default:
       return {
-        icon: Sparkles,
-        bgClass: 'bg-indigo-100 dark:bg-indigo-950/70',
-        iconClass: 'text-indigo-700 dark:text-indigo-300',
+        icon: Bell,
+        bgClass: 'bg-surface-muted',
+        iconClass: 'text-muted-foreground',
       };
   }
 }
@@ -212,46 +211,41 @@ export function NotificationBell({
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
         aria-expanded={open}
         className={cn(
-          'relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/80',
-          open && 'ring-2 ring-sky-500/30 border-sky-400 dark:border-sky-500',
+          'relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground',
+          open && 'border-teal-600/50 text-foreground dark:border-teal-500/50',
         )}
       >
-        <Bell className={cn('h-4 w-4', unreadCount > 0 && 'text-sky-600 dark:text-sky-400')} />
+        <Bell className="h-4 w-4" strokeWidth={1.75} />
 
         {unreadCount > 0 && (
-          <motion.span
-            key={unreadCount}
-            initial={{ scale: 0.6, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="absolute -right-1.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-white dark:ring-slate-900"
-          >
+          <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-teal-700 px-1 text-[10px] font-semibold tabular-nums leading-none text-white ring-2 ring-surface dark:bg-teal-500 dark:text-slate-950">
             {badgeLabel}
-          </motion.span>
+          </span>
         )}
       </button>
 
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, y: 6, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.97 }}
-            transition={{ duration: 0.16 }}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            transition={{ duration: 0.14 }}
             role="dialog"
             aria-label="Notification center"
             className={cn(
-              'fixed inset-x-3 top-16 z-50 w-auto overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700/80 dark:bg-slate-900 sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:w-80',
+              'fixed inset-x-3 top-16 z-50 w-auto overflow-hidden rounded-xl border border-border bg-surface shadow-elevated sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:w-80',
               placement === 'bottom-right' ? 'sm:right-0' : 'sm:left-0',
             )}
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <h3 className="text-sm font-semibold text-foreground">
                   Notifications
                 </h3>
                 {unreadCount > 0 && (
-                  <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/80 dark:text-sky-300">
+                  <span className="inline-flex items-center rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
                     {unreadCount} new
                   </span>
                 )}
@@ -262,25 +256,21 @@ export function NotificationBell({
                   type="button"
                   onClick={handleMarkAllRead}
                   disabled={markingAll}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-sky-600 transition-colors hover:bg-sky-50 disabled:opacity-50 dark:text-sky-400 dark:hover:bg-sky-950/60"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-teal-700 transition-colors hover:bg-surface-muted disabled:opacity-50 dark:text-teal-400"
                 >
-                  <CheckCheck className="h-3.5 w-3.5" />
+                  <CheckCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Mark all read
                 </button>
               )}
             </div>
 
             {/* List */}
-            <div className="max-h-[340px] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
+            <div className="max-h-[340px] divide-y divide-border overflow-y-auto">
               {notifications.length === 0 ? (
                 <div className="px-6 py-10 text-center">
-                  <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
-                    <Bell className="h-5 w-5" />
-                  </div>
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    All caught up
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <Bell className="mx-auto mb-2 h-5 w-5 text-muted-foreground/60" strokeWidth={1.75} />
+                  <p className="text-xs font-medium text-foreground">All caught up</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
                     New updates and messages will appear here.
                   </p>
                 </div>
@@ -297,18 +287,18 @@ export function NotificationBell({
                       type="button"
                       onClick={() => handleNotificationClick(item)}
                       className={cn(
-                        'flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60',
-                        !item.read && 'bg-sky-50/45 dark:bg-sky-950/25',
+                        'flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-muted/60',
+                        !item.read && 'bg-teal-50/40 dark:bg-teal-950/20',
                       )}
                     >
                       <div
                         className={cn(
-                          'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl',
+                          'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
                           style.bgClass,
                           style.iconClass,
                         )}
                       >
-                        <Icon className="h-4 w-4" />
+                        <Icon className="h-4 w-4" strokeWidth={1.75} />
                       </div>
 
                       <div className="min-w-0 flex-1">
@@ -317,22 +307,22 @@ export function NotificationBell({
                             className={cn(
                               'truncate text-xs leading-snug',
                               item.read
-                                ? 'font-medium text-slate-700 dark:text-slate-300'
-                                : 'font-semibold text-slate-900 dark:text-white',
+                                ? 'font-medium text-muted-foreground'
+                                : 'font-semibold text-foreground',
                             )}
                           >
                             {item.title}
                           </p>
                           {!item.read && (
-                            <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-sky-500" />
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal-600 dark:bg-teal-400" />
                           )}
                         </div>
                         {description && (
-                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
                             {description}
                           </p>
                         )}
-                        <p className="mt-1 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                        <p className="mt-1 text-[10px] tabular-nums text-muted-foreground/80">
                           {formatRelativeTime(item.createdAt)}
                         </p>
                       </div>

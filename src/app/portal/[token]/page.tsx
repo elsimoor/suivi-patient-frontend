@@ -651,35 +651,35 @@ export default function PatientPortalPage() {
       onSignOut={handleSignOut}
     >
       <div className="mx-auto max-w-4xl">
-        {/* Hero Header Banner matching Patient Dashboard */}
-        <div className="mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-sky-600 via-sky-500 to-teal-500 p-6 text-white shadow-soft">
+        {/* Calm Header Banner */}
+        <div className="mb-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <Link
                   href="/portal/dashboard"
-                  className="inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/30"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  ← Back to Dashboard
+                  ← Back to Overview
                 </Link>
                 {portal.dueDate && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-sky-50 backdrop-blur-sm">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
                     Due {formatDate(portal.dueDate)}
                   </span>
                 )}
               </div>
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
                 Hi, {portal.patientName.split(' ')[0]}
               </h1>
-              <p className="mt-1 text-sm text-sky-50/90">
-                Stay connected with your dental clinic throughout your recovery.
+              <p className="mt-1 text-sm text-muted-foreground">
+                Follow the simple steps below to send your check-in photos to your dentist.
               </p>
             </div>
-            <div className="hidden sm:flex flex-col items-end gap-1 rounded-2xl bg-white/15 px-4 py-3 text-right backdrop-blur-sm">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-100">
-                Guided Photos
+            <div className="flex shrink-0 items-center gap-3 rounded-xl border border-border bg-background px-4 py-2.5 sm:flex-col sm:items-end sm:gap-0.5">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Photos Ready
               </span>
-              <span className="text-2xl font-bold tabular-nums">
+              <span className="text-xl font-semibold tabular-nums text-teal-700 dark:text-teal-400">
                 {Object.keys(angleFiles).length}/{requestedAngles.length || 0}
               </span>
             </div>
@@ -750,7 +750,7 @@ export default function PatientPortalPage() {
                             : isRetakeStep
                               ? 'border-amber-500 bg-amber-50 text-amber-700 ring-4 ring-amber-500/15 dark:bg-amber-950/60 dark:text-amber-300'
                               : isCurrent
-                                ? 'border-sky-600 bg-sky-50 text-sky-700 ring-4 ring-sky-500/15 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-300'
+                                ? 'border-teal-600 bg-teal-700/10 text-teal-800 dark:border-teal-500 dark:bg-teal-500/15 dark:text-teal-300'
                                 : 'border-border bg-surface text-muted-foreground',
                         )}
                       >
@@ -791,7 +791,7 @@ export default function PatientPortalPage() {
                 className={cn(
                   'relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold transition-all',
                   active
-                    ? 'bg-sky-600 text-white shadow-sm dark:bg-sky-500 dark:text-slate-950'
+                    ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
                     : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
                 )}
               >
@@ -818,8 +818,8 @@ export default function PatientPortalPage() {
                 animate={{ opacity: 1, scale: 1 }}
                 className="rounded-3xl border border-teal-200 bg-surface p-7 text-center shadow-elevated dark:border-teal-800/70"
               >
-                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-sky-500 text-white shadow-soft">
-                  <CheckCircle2 className="h-9 w-9" />
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950">
+                  <CheckCircle2 className="h-8 w-8" strokeWidth={1.75} />
                 </div>
                 <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
                   <Sparkles className="h-3.5 w-3.5" />
@@ -1267,7 +1267,7 @@ export default function PatientPortalPage() {
                     'h-full rounded-full transition-all duration-300',
                     checklistPct === 100
                       ? 'bg-emerald-500'
-                      : 'bg-gradient-to-r from-sky-500 to-teal-500',
+                      : 'bg-teal-700 dark:bg-teal-500',
                   )}
                   style={{ width: `${checklistPct}%` }}
                 />

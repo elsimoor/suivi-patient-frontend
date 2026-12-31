@@ -127,7 +127,7 @@ function getFirstName(fullName?: string | null): string {
   return first ? first.charAt(0).toUpperCase() + first.slice(1) : 'there';
 }
 
-export default function PatientLoginPage() {
+export default function PatientDashboardPage() {
   const router = useRouter();
   const [nextPath, setNextPath] = useState<string | null>(null);
   const [username, setUsername] = useState('');
@@ -600,50 +600,46 @@ export default function PatientLoginPage() {
             transition={{ duration: 0.2 }}
             className="space-y-6"
           >
-            {/* Welcome Hero Card */}
-            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-sky-600 via-sky-600 to-teal-500 p-6 text-white shadow-elevated sm:p-8">
-              <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-              <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-teal-300/20 blur-2xl" />
-
-              <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-2.5">
+            {/* Welcome Header Card */}
+            <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-semibold backdrop-blur-sm">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      My Recovery Space
+                    <span className="text-xs font-medium text-teal-700 dark:text-teal-400">
+                      My Recovery
                     </span>
                     {derived.nextDueCountdown && (
                       <span
                         className={cn(
-                          'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold backdrop-blur-sm',
+                          'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums',
                           derived.nextDueCountdown.urgent
-                            ? 'bg-amber-400/95 text-slate-900'
-                            : 'bg-white/20 text-white',
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                            : 'bg-surface-muted text-muted-foreground',
                         )}
                       >
-                        <Clock className="h-3.5 w-3.5" />
+                        <Clock className="h-3 w-3" strokeWidth={1.75} />
                         {derived.nextDueCountdown.text}
                       </span>
                     )}
                   </div>
 
-                  <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                    Welcome back, {derived.firstName}
+                  <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+                    Hello, {derived.firstName}
                   </h1>
-                  <p className="max-w-xl text-sm text-sky-50/95">
+                  <p className="max-w-xl text-sm text-muted-foreground">
                     {derived.activeFollowUps.length > 0
-                      ? 'Keep your dentist updated on your healing progress, check off today’s care steps, or send a quick question anytime.'
-                      : 'You are all caught up on your dental follow-ups. Check your aftercare tips or review past check-ins anytime.'}
+                      ? 'Send requested photos, check off daily care steps, or message your dentist.'
+                      : 'You are all caught up on your dental follow-ups.'}
                   </p>
                 </div>
 
                 {derived.primaryActive?.magicToken && (
                   <Link
                     href={`/portal/${derived.primaryActive.magicToken}`}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-bold text-sky-700 shadow-md transition-transform hover:scale-[1.02] hover:bg-sky-50"
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-medium text-white transition-colors hover:bg-teal-800 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
                   >
-                    Open Active Check-In
-                    <ArrowRight className="h-4 w-4" />
+                    Open Check-In
+                    <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
                   </Link>
                 )}
               </div>
@@ -895,7 +891,7 @@ export default function PatientLoginPage() {
                         }
                         setActiveView('messages');
                       }}
-                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-sky-700 dark:bg-sky-500 dark:text-slate-950"
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 text-xs font-medium text-white transition-colors hover:bg-teal-800 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
                       Open Messages &amp; Reply
@@ -1031,7 +1027,7 @@ export default function PatientLoginPage() {
                         <Link
                           href={tokenHref}
                           className={cn(
-                            'inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-sky-700 dark:bg-sky-500 dark:text-slate-950',
+                            'inline-flex h-9 items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 text-xs font-medium text-white transition-colors hover:bg-teal-800 dark:bg-teal-500 dark:text-slate-950',
                             !fu.magicToken && 'pointer-events-none opacity-50',
                           )}
                         >
@@ -1094,7 +1090,7 @@ export default function PatientLoginPage() {
                       'h-full rounded-full transition-all duration-300',
                       derived.checklistPct === 100
                         ? 'bg-emerald-500'
-                        : 'bg-gradient-to-r from-sky-500 to-teal-500',
+                        : 'bg-teal-700 dark:bg-teal-500',
                     )}
                     style={{ width: `${derived.checklistPct}%` }}
                   />
@@ -1338,10 +1334,10 @@ export default function PatientLoginPage() {
                             >
                               <div
                                 className={cn(
-                                  'max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm',
+                                  'max-w-[82%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed',
                                   isPatient
-                                    ? 'rounded-br-md bg-gradient-to-r from-sky-600 to-teal-500 text-white'
-                                    : 'rounded-bl-md border border-border bg-surface-muted/60 text-foreground',
+                                    ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
+                                    : 'border border-border bg-surface-muted/60 text-foreground',
                                 )}
                               >
                                 {msg.text}

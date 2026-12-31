@@ -459,7 +459,7 @@ export default function FollowUpDetailPage() {
       setDeleting(true);
       await deleteFollowUp(followUp._id);
       toast.success('Follow-up deleted');
-      router.push('/');
+      router.push('/dashboard');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete follow-up');
       setDeleting(false);
@@ -487,11 +487,11 @@ export default function FollowUpDetailPage() {
           This follow-up record may have been deleted or the link is invalid.
         </p>
         <Link
-          href="/"
-          className="mt-6 inline-flex h-10 items-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-medium text-white hover:bg-sky-700"
+          href="/dashboard"
+          className="mt-6 inline-flex h-10 items-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-medium text-white hover:bg-teal-800 dark:bg-teal-500 dark:text-slate-950"
         >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Dashboard
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+          Back to Follow-Ups
         </Link>
       </div>
     );
@@ -552,8 +552,8 @@ export default function FollowUpDetailPage() {
                 {(followUp.recurrenceIntervalDays ||
                   (followUp.totalRounds && followUp.totalRounds > 1) ||
                   (followUp.roundNumber && followUp.roundNumber > 1)) && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300">
-                    <Repeat className="h-3 w-3" />
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-foreground">
+                    <Repeat className="h-3 w-3" strokeWidth={1.75} />
                     Round {followUp.roundNumber || 1}
                     {followUp.totalRounds ? ` of ${followUp.totalRounds}` : ''}
                     {followUp.recurrenceIntervalDays
@@ -598,7 +598,7 @@ export default function FollowUpDetailPage() {
                 {(followUp.requestedAngles || []).map((angle) => (
                   <span
                     key={angle}
-                    className="rounded-full border border-sky-200/70 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-300"
+                    className="rounded-full border border-border bg-surface-muted/70 px-2.5 py-0.5 text-[11px] font-medium text-foreground"
                   >
                     {getAngleLabel(angle)}
                   </span>
@@ -637,7 +637,7 @@ export default function FollowUpDetailPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" variant={copied ? 'teal' : 'primary'} onClick={handleCopy}>
+              <Button type="button" size="sm" variant="teal" onClick={handleCopy}>
                 {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? 'Copied' : 'Copy Link'}
               </Button>
@@ -896,10 +896,10 @@ export default function FollowUpDetailPage() {
                       >
                         <div
                           className={cn(
-                            'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm',
+                            'max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm',
                             isDentist
-                              ? 'rounded-br-md bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950'
-                              : 'rounded-bl-md border border-border bg-surface text-foreground',
+                              ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
+                              : 'border border-border bg-surface text-foreground',
                           )}
                         >
                           <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
@@ -921,7 +921,7 @@ export default function FollowUpDetailPage() {
                   placeholder="Write a reassuring clinical reply..."
                   className="flex-1"
                 />
-                <Button type="submit" variant="primary" loading={sendingMsg}>
+                <Button type="submit" variant="teal" loading={sendingMsg}>
                   <Send className="h-4 w-4" />
                   Send
                 </Button>

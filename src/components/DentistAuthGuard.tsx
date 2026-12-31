@@ -38,8 +38,8 @@ export function DentistAuthGuard({ children }: { children: React.ReactNode }) {
   if (!verified) {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 px-4 text-center">
-        <Loader2 className="h-7 w-7 animate-spin text-sky-600 dark:text-sky-400" />
-        <p className="text-sm text-muted-foreground">Verifying dentist access…</p>
+        <Loader2 className="h-6 w-6 animate-spin text-teal-700 dark:text-teal-400" strokeWidth={1.75} />
+        <p className="text-sm text-muted-foreground">Verifying session…</p>
       </div>
     );
   }

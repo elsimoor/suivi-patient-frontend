@@ -9,9 +9,9 @@ interface PainTrendChartProps {
 }
 
 function getDotColor(pain: number): string {
-  if (pain <= 3) return '#14b8a6'; // teal-500
-  if (pain <= 6) return '#f59e0b'; // amber-500
-  return '#f43f5e'; // rose-500
+  if (pain <= 3) return '#0f766e'; // calm teal-700
+  if (pain <= 6) return '#d97706'; // muted amber-600
+  return '#e11d48'; // muted rose-600
 }
 
 export function PainTrendChart({ submissions }: PainTrendChartProps) {
@@ -29,20 +29,20 @@ export function PainTrendChart({ submissions }: PainTrendChartProps) {
 
   if (points.length === 0) {
     return (
-      <div className="flex h-36 items-center justify-center rounded-2xl border border-dashed border-border bg-surface-muted/30 px-4 text-center">
+      <div className="flex h-32 items-center justify-center rounded-xl border border-dashed border-border bg-surface-muted/25 px-4 text-center">
         <p className="text-xs text-muted-foreground">
-          No pain level data recorded yet. Scores will appear here as submissions arrive.
+          No pain scores recorded yet. Scores appear here after submissions.
         </p>
       </div>
     );
   }
 
   const width = 600;
-  const height = 210;
-  const padLeft = 36;
+  const height = 200;
+  const padLeft = 34;
   const padRight = 22;
   const padTop = 22;
-  const padBottom = 38;
+  const padBottom = 34;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -75,43 +75,43 @@ export function PainTrendChart({ submissions }: PainTrendChartProps) {
     <div className="space-y-3">
       {/* Mini summary header */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-4">
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="h-2.5 w-2.5 rounded-full bg-teal-500" />
+        <div className="flex items-center gap-4 text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-teal-700 dark:bg-teal-400" />
             Low (1–3)
           </span>
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-amber-600 dark:bg-amber-400" />
             Moderate (4–6)
           </span>
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-rose-600 dark:bg-rose-400" />
             High (7–10)
           </span>
         </div>
 
-        <div className="flex items-center gap-3 font-medium">
+        <div className="flex items-center gap-3 tabular-nums">
           <span className="text-muted-foreground">
-            Avg: <strong className="text-foreground">{avg}/10</strong>
+            Average <strong className="font-semibold text-foreground">{avg}/10</strong>
           </span>
           {delta !== null && (
             <span
               className={
                 delta < 0
-                  ? 'text-teal-600 dark:text-teal-400'
+                  ? 'font-medium text-teal-700 dark:text-teal-400'
                   : delta > 0
-                    ? 'text-rose-600 dark:text-rose-400'
+                    ? 'font-medium text-rose-600 dark:text-rose-400'
                     : 'text-muted-foreground'
               }
             >
-              {delta < 0 ? `↓ ${Math.abs(delta)} improved` : delta > 0 ? `↑ +${delta} higher` : 'Stable'}
+              {delta < 0 ? `↓ ${Math.abs(delta)} lower` : delta > 0 ? `↑ +${delta} higher` : 'No change'}
             </span>
           )}
         </div>
       </div>
 
       {/* Inline responsive SVG */}
-      <div className="w-full overflow-hidden rounded-2xl border border-border bg-surface-muted/20 p-2">
+      <div className="w-full overflow-hidden rounded-xl border border-border bg-surface-muted/15 p-2">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           className="h-auto w-full"
@@ -119,9 +119,9 @@ export function PainTrendChart({ submissions }: PainTrendChartProps) {
           aria-label="Pain level trend chart"
         >
           <defs>
-            <linearGradient id="painAreaGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#14b8a6" stopOpacity="0.02" />
+            <linearGradient id="painAreaCalm" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0f766e" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="#0f766e" stopOpacity="0.01" />
             </linearGradient>
           </defs>
 
@@ -136,8 +136,8 @@ export function PainTrendChart({ submissions }: PainTrendChartProps) {
                   x2={width - padRight}
                   y2={y}
                   stroke="currentColor"
-                  strokeOpacity="0.1"
-                  strokeDasharray={val === 1 ? undefined : '4 4'}
+                  strokeOpacity="0.09"
+                  strokeDasharray={val === 1 ? undefined : '3 3'}
                 />
                 <text
                   x={padLeft - 10}
@@ -152,15 +152,15 @@ export function PainTrendChart({ submissions }: PainTrendChartProps) {
           })}
 
           {/* Area fill */}
-          {areaPath && <path d={areaPath} fill="url(#painAreaGradient)" />}
+          {areaPath && <path d={areaPath} fill="url(#painAreaCalm)" />}
 
           {/* Trend line */}
           {points.length > 1 && (
             <path
               d={linePath}
               fill="none"
-              stroke="#0284c7"
-              strokeWidth="2.5"
+              stroke="#0f766e"
+              strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -176,29 +176,22 @@ export function PainTrendChart({ submissions }: PainTrendChartProps) {
                 <circle
                   cx={cx}
                   cy={cy}
-                  r="8"
-                  fill={color}
-                  fillOpacity="0.18"
-                />
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r="4.5"
+                  r="4"
                   fill={color}
                   stroke="white"
-                  strokeWidth="2"
+                  strokeWidth="1.75"
                 />
                 <text
                   x={cx}
-                  y={cy - 11}
+                  y={cy - 10}
                   textAnchor="middle"
-                  className="fill-foreground text-[11px] font-bold"
+                  className="fill-foreground text-[11px] font-semibold"
                 >
                   {p.pain}
                 </text>
                 <text
                   x={cx}
-                  y={height - 12}
+                  y={height - 10}
                   textAnchor="middle"
                   className="fill-muted-foreground text-[10px]"
                 >

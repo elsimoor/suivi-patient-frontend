@@ -3,17 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import {
-  Cloud,
-  Eye,
-  EyeOff,
-  Loader2,
-  Lock,
-  Mail,
-  ShieldCheck,
-} from 'lucide-react';
+import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import {
@@ -65,7 +56,7 @@ export default function DentistLoginPage() {
     try {
       setSubmitting(true);
       await dentistLogin(email.trim(), password);
-      toast.success('Signed in to Clinic Dashboard');
+      toast.success('Signed in');
       router.replace('/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid email or password.');
@@ -77,47 +68,51 @@ export default function DentistLoginPage() {
   if (checking) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
-        <Loader2 className="h-7 w-7 animate-spin text-sky-600 dark:text-sky-400" />
-        <p className="mt-3 text-sm text-muted-foreground">Checking clinic session…</p>
+        <Loader2 className="h-6 w-6 animate-spin text-teal-700 dark:text-teal-400" strokeWidth={1.75} />
+        <p className="mt-3 text-sm text-muted-foreground">Checking session…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 px-4 py-10 dark:from-slate-950 dark:via-background dark:to-slate-950">
-      <div className="mx-auto max-w-md">
-        <div className="mb-8 flex items-center justify-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-600 to-teal-500 text-white shadow-soft">
-            <Cloud className="h-5 w-5" />
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-12">
+      <div className="w-full max-w-sm">
+        <div className="mb-8 flex items-center justify-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5.5c-1.8-1.6-4.5-1.4-5.7.6-1 1.7-.7 4.2-.2 6.2.4 1.7.7 3.6 1.1 5.4.3 1.2 1.8 1.3 2.3.2l1.2-2.7c.5-1.1 2.1-1.1 2.6 0l1.2 2.7c.5 1.1 2 1 2.3-.2.4-1.8.7-3.7 1.1-5.4.5-2 .8-4.5-.2-6.2-1.2-2-3.9-2.2-5.7-.6Z" />
+            </svg>
           </div>
           <div className="leading-tight">
-            <p className="text-lg font-bold tracking-tight text-foreground">Suivi Patient</p>
-            <p className="text-xs text-muted-foreground">Dentist Cloud Console</p>
+            <p className="text-base font-semibold tracking-tight text-foreground">Suivi Patient</p>
+            <p className="text-xs text-muted-foreground">Clinic Console</p>
           </div>
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="rounded-3xl border border-border bg-surface p-7 shadow-card"
-        >
-          <div className="mb-6 text-center">
-            <span className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
-              <ShieldCheck className="h-6 w-6" />
-            </span>
-            <h1 className="text-xl font-bold text-foreground">Dentist Sign In</h1>
+        <div className="rounded-xl border border-border bg-surface p-6">
+          <div className="mb-6">
+            <h1 className="text-lg font-semibold text-foreground">Dentist Sign In</h1>
             <p className="mt-1 text-xs text-muted-foreground">
-              Sign in to manage patient follow-ups, review photos, and send messages.
+              Enter your clinic credentials to review patient follow-ups.
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="dentist-email" className="text-xs font-semibold text-foreground">
+              <label htmlFor="dentist-email" className="text-xs font-medium text-foreground">
                 Email
               </label>
               <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
                 <Input
                   id="dentist-email"
                   type="email"
@@ -131,11 +126,11 @@ export default function DentistLoginPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="dentist-password" className="text-xs font-semibold text-foreground">
+              <label htmlFor="dentist-password" className="text-xs font-medium text-foreground">
                 Password
               </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
                 <Input
                   id="dentist-password"
                   type={showPassword ? 'text' : 'password'}
@@ -151,31 +146,35 @@ export default function DentistLoginPage() {
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground"
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                  ) : (
+                    <Eye className="h-4 w-4" strokeWidth={1.75} />
+                  )}
                 </button>
               </div>
             </div>
 
             {error && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
                 {error}
               </div>
             )}
 
-            <Button type="submit" className="w-full" loading={submitting}>
-              Sign In to Dashboard
+            <Button type="submit" variant="teal" className="w-full" loading={submitting}>
+              Sign In
             </Button>
           </form>
 
-          <div className="mt-5 border-t border-border/70 pt-4 text-center">
+          <div className="mt-5 border-t border-border pt-4 text-center">
             <Link
               href="/portal/login"
-              className="text-xs font-medium text-teal-600 hover:underline dark:text-teal-400"
+              className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
             >
-              Are you a patient? Open Patient Portal →
+              Patient? Open Patient Portal →
             </Link>
           </div>
-        </motion.div>
+        </div>
       </div>
     </div>
   );

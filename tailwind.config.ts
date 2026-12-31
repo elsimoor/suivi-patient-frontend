@@ -17,7 +17,9 @@ const config: Config = {
           elevated: 'var(--surface-elevated)',
           muted: 'var(--surface-muted)',
         },
+        card: 'var(--card)',
         border: 'var(--border)',
+        'border-strong': 'var(--border-strong)',
         primary: {
           DEFAULT: 'var(--primary)',
           hover: 'var(--primary-hover)',
@@ -34,14 +36,35 @@ const config: Config = {
           DEFAULT: 'var(--muted)',
           foreground: 'var(--muted-foreground)',
         },
+        success: {
+          DEFAULT: 'var(--success-text)',
+          bg: 'var(--success-bg)',
+          border: 'var(--success-border)',
+        },
+        warning: {
+          DEFAULT: 'var(--warning-text)',
+          bg: 'var(--warning-bg)',
+          border: 'var(--warning-border)',
+        },
+        danger: {
+          DEFAULT: 'var(--danger-text)',
+          bg: 'var(--danger-bg)',
+          border: 'var(--danger-border)',
+        },
+        info: {
+          DEFAULT: 'var(--info-text)',
+          bg: 'var(--info-bg)',
+          border: 'var(--info-border)',
+        },
       },
       fontFamily: {
         sans: ['var(--font-inter)', 'system-ui', '-apple-system', 'sans-serif'],
       },
       boxShadow: {
-        soft: '0 2px 16px -4px rgba(2, 132, 199, 0.08), 0 1px 4px -1px rgba(15, 23, 42, 0.04)',
-        card: '0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 4px 16px -2px rgba(15, 23, 42, 0.05)',
-        elevated: '0 12px 32px -8px rgba(15, 23, 42, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.06)',
+        xs: '0 1px 2px 0 rgba(15, 23, 42, 0.04)',
+        soft: '0 2px 8px -2px rgba(15, 23, 42, 0.06)',
+        card: '0 1px 2px 0 rgba(15, 23, 42, 0.04)',
+        elevated: '0 8px 24px -6px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
       },
       borderRadius: {
         '2xl': '1rem',

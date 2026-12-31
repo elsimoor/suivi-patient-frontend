@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Activity,
   CheckCircle2,
   CheckSquare,
   Cloud,
@@ -14,12 +13,9 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  Settings,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import {
@@ -100,7 +96,7 @@ export default function SettingsPage() {
     try {
       window.localStorage.setItem(DEFAULT_INSTRUCTIONS_STORAGE_KEY, defaultInstructions.trim());
       window.localStorage.setItem(DEFAULT_CHECKLIST_STORAGE_KEY, JSON.stringify(defaultChecklist));
-      toast.success('Default follow-up templates saved');
+      toast.success('Default templates saved');
     } catch {
       toast.error('Could not save settings to local storage');
     }
@@ -141,287 +137,252 @@ export default function SettingsPage() {
     health?.firebaseEnabled === true ||
     String(health?.storageProvider || health?.storage || '').toLowerCase().includes('firebase');
   const dbStatus = String(health?.database || '').toLowerCase();
-  const dbHealthy = dbStatus.includes('connect') || dbStatus.includes('ok') || dbStatus.includes('up') || Boolean(health?.status === 'ok');
+  const dbHealthy =
+    dbStatus.includes('connect') ||
+    dbStatus.includes('ok') ||
+    dbStatus.includes('up') ||
+    health?.status === 'ok';
   const apiHealthUrl = `${getApiBaseUrl()}/api/health`;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="mb-6">
-        <span className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300">
-          <Settings className="h-3 w-3" />
-          Clinic Control Panel
-        </span>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
           Settings
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage clinic account details, inspect cloud infrastructure health, and customize default follow-up templates.
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Clinic profile, service health, and default follow-up templates.
         </p>
       </div>
 
-      <div className="space-y-6">
-        {/* Account & System Health Row */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {/* Account & Role Card */}
-          <Card className="p-6 dark:bg-slate-900">
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-600 to-teal-500 text-white shadow-sm">
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-foreground">Account & Role</h2>
-                  <p className="text-xs text-muted-foreground">Authenticated clinic profile</p>
-                </div>
-              </div>
-              <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300">
-                Dentist — Full Access
+      {/* Account & System Health Row */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {/* Account */}
+        <section className="rounded-xl border border-border bg-surface p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-foreground">Clinic Account</h2>
+            <span className="text-xs font-medium text-teal-700 dark:text-teal-400">
+              Full Access
+            </span>
+          </div>
+
+          <dl className="divide-y divide-border text-sm">
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="text-muted-foreground">Name</dt>
+              <dd className="font-medium text-foreground">{displayName}</dd>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="text-muted-foreground">Email</dt>
+              <dd className="font-mono text-xs text-foreground">{dentistEmail || '—'}</dd>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="text-muted-foreground">Role</dt>
+              <dd className="capitalize font-medium text-foreground">{role}</dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* System Health */}
+        <section className="rounded-xl border border-border bg-surface p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">Service Health</h2>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={checkHealth}
+              loading={checkingHealth}
+            >
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Check
+            </Button>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between rounded-lg border border-border bg-background px-3.5 py-2.5">
+              <span className="flex items-center gap-2 text-sm text-foreground">
+                <Database className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+                Database
+              </span>
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 text-xs font-medium',
+                  dbHealthy
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-amber-700 dark:text-amber-400',
+                )}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {checkingHealth
+                  ? 'Checking…'
+                  : health?.database || (dbHealthy ? 'Connected' : 'Unknown')}
               </span>
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-border/80 bg-slate-50/70 p-4 dark:bg-slate-950/50">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Display Name</span>
-                <span className="font-semibold text-foreground">{displayName}</span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Email</span>
-                <span className="font-mono text-xs text-foreground">
-                  {dentistEmail || '—'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Role Scope</span>
-                <span className="capitalize font-semibold text-teal-700 dark:text-teal-300">
-                  {role}
-                </span>
-              </div>
+            <div className="flex items-center justify-between rounded-lg border border-border bg-background px-3.5 py-2.5">
+              <span className="flex items-center gap-2 text-sm text-foreground">
+                {isFirebase ? (
+                  <Cloud className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+                ) : (
+                  <HardDrive className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+                )}
+                Media Storage
+              </span>
+              <span className="text-xs font-medium text-foreground">
+                {checkingHealth ? 'Checking…' : isFirebase ? 'Firebase' : 'Local Fallback'}
+              </span>
             </div>
-          </Card>
+          </div>
+        </section>
+      </div>
 
-          {/* System Health Card */}
-          <Card className="p-6 dark:bg-slate-900">
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
-                  <Activity className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-foreground">System Health</h2>
-                  <p className="text-xs text-muted-foreground">Live cloud service status</p>
-                </div>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={checkHealth}
-                loading={checkingHealth}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Check
-              </Button>
-            </div>
-
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between rounded-xl border border-border/80 bg-slate-50/70 px-3.5 py-2.5 dark:bg-slate-950/50">
-                <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                  <Database className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                  MongoDB Atlas
-                </span>
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                    dbHealthy
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
-                  )}
-                >
-                  <CheckCircle2 className="h-3 w-3" />
-                  {checkingHealth
-                    ? 'Checking…'
-                    : health?.database || (dbHealthy ? 'Connected' : 'Unknown')}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl border border-border/80 bg-slate-50/70 px-3.5 py-2.5 dark:bg-slate-950/50">
-                <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                  {isFirebase ? (
-                    <Cloud className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                  ) : (
-                    <HardDrive className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                  )}
-                  Firebase Storage
-                </span>
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                    isFirebase
-                      ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
-                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
-                  )}
-                >
-                  {checkingHealth
-                    ? 'Checking…'
-                    : isFirebase
-                      ? 'Enabled'
-                      : 'Local Fallback'}
-                </span>
-              </div>
-            </div>
-          </Card>
+      {/* Default Follow-Up Templates */}
+      <section className="rounded-xl border border-border bg-surface p-5">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">
+              Default Follow-Up Templates
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Pre-filled automatically when creating a new follow-up request.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={handleResetDefaults}>
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Reset
+            </Button>
+            <Button type="button" size="sm" variant="teal" onClick={handleSaveDefaults}>
+              <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Save Defaults
+            </Button>
+          </div>
         </div>
 
-        {/* Default Follow-Up Templates */}
-        <Card className="p-6 dark:bg-slate-900">
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">
-                Default Follow-Up Instructions & Care Checklist
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Saved in your browser for instant reuse whenever you open New Follow-Up.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button type="button" size="sm" variant="ghost" onClick={handleResetDefaults}>
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset
-              </Button>
-              <Button type="button" size="sm" variant="primary" onClick={handleSaveDefaults}>
-                <Save className="h-3.5 w-3.5" />
-                Save Defaults
-              </Button>
-            </div>
+        <div className="space-y-5">
+          <div>
+            <label
+              htmlFor="default-instructions"
+              className="mb-1.5 block text-xs font-medium text-foreground"
+            >
+              Default Patient Instructions
+            </label>
+            <Textarea
+              id="default-instructions"
+              rows={3}
+              value={defaultInstructions}
+              onChange={(e) => setDefaultInstructions(e.target.value)}
+              placeholder="Instructions shown by default when creating a new follow-up…"
+            />
           </div>
 
-          <div className="space-y-5">
-            <div>
-              <label
-                htmlFor="default-instructions"
-                className="mb-1.5 block text-sm font-medium text-foreground"
-              >
-                Default Patient Instructions
-              </label>
-              <Textarea
-                id="default-instructions"
-                rows={3}
-                value={defaultInstructions}
-                onChange={(e) => setDefaultInstructions(e.target.value)}
-                placeholder="Instructions shown by default when creating a new follow-up..."
-                className="dark:bg-slate-950"
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <CheckSquare className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.75} />
+                Default Care Checklist
+              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {defaultChecklist.length} selected
+              </span>
+            </div>
+
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {CARE_CHECKLIST_PRESETS.map((preset) => {
+                const active = defaultChecklist.includes(preset);
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => handleTogglePreset(preset)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                      active
+                        ? 'border-teal-600/60 bg-teal-700/10 text-teal-800 dark:border-teal-500/60 dark:bg-teal-500/15 dark:text-teal-300'
+                        : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {active ? '✓ ' : ''}
+                    {preset}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex gap-2">
+              <Input
+                value={newChecklistItem}
+                onChange={(e) => setNewChecklistItem(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddChecklistItem();
+                  }
+                }}
+                placeholder="Add custom default checklist task…"
               />
+              <Button type="button" variant="outline" onClick={handleAddChecklistItem}>
+                <Plus className="h-4 w-4" strokeWidth={1.75} />
+                Add
+              </Button>
             </div>
 
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-                  <CheckSquare className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                  Default Care Checklist
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {defaultChecklist.length} selected
-                </span>
-              </div>
-
-              <div className="mb-3 flex flex-wrap gap-1.5">
-                {CARE_CHECKLIST_PRESETS.map((preset) => {
-                  const active = defaultChecklist.includes(preset);
-                  return (
+            {defaultChecklist.length > 0 && (
+              <ul className="mt-3 divide-y divide-border rounded-lg border border-border bg-background">
+                {defaultChecklist.map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-center justify-between px-3 py-2 text-xs text-foreground"
+                  >
+                    <span>{item}</span>
                     <button
-                      key={preset}
                       type="button"
-                      onClick={() => handleTogglePreset(preset)}
-                      className={cn(
-                        'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                        active
-                          ? 'border-teal-500 bg-teal-50 text-teal-800 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-200'
-                          : 'border-border bg-white text-muted-foreground hover:text-foreground dark:bg-slate-950',
-                      )}
+                      onClick={() => handleRemoveChecklistItem(item)}
+                      aria-label={`Remove ${item}`}
+                      className="rounded-md p-1 text-muted-foreground hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                     >
-                      {active ? '✓ ' : ''}
-                      {preset}
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
-                  );
-                })}
-              </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
 
-              <div className="flex gap-2">
-                <Input
-                  value={newChecklistItem}
-                  onChange={(e) => setNewChecklistItem(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddChecklistItem();
-                    }
-                  }}
-                  placeholder="Add custom default checklist task..."
-                  className="dark:bg-slate-950"
-                />
-                <Button type="button" variant="outline" onClick={handleAddChecklistItem}>
-                  <Plus className="h-4 w-4" />
-                  Add
-                </Button>
-              </div>
-
-              {defaultChecklist.length > 0 && (
-                <ul className="mt-3 space-y-1.5">
-                  {defaultChecklist.map((item) => (
-                    <li
-                      key={item}
-                      className="flex items-center justify-between rounded-xl border border-border/80 bg-slate-50/70 px-3 py-2 text-xs text-foreground dark:bg-slate-950/50"
-                    >
-                      <span>{item}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveChecklistItem(item)}
-                        aria-label={`Remove ${item}`}
-                        className="rounded-md p-1 text-muted-foreground hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+      {/* Quick Links */}
+      <section className="rounded-xl border border-border bg-surface p-5">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Quick Links</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <a
+            href="/portal/login"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 transition-colors hover:bg-surface-muted"
+          >
+            <div>
+              <p className="text-sm font-medium text-foreground">Patient Portal</p>
+              <p className="text-xs text-muted-foreground">/portal/login</p>
             </div>
-          </div>
-        </Card>
+            <ExternalLink className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+          </a>
 
-        {/* Quick Links */}
-        <Card className="p-6 dark:bg-slate-900">
-          <h2 className="mb-3 text-base font-semibold text-foreground">Quick Links</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <a
-              href="/portal/login"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-between rounded-2xl border border-border bg-slate-50/70 px-4 py-3.5 transition-colors hover:border-teal-300 hover:bg-teal-50/60 dark:bg-slate-950/50 dark:hover:border-teal-800 dark:hover:bg-teal-950/30"
-            >
-              <div>
-                <p className="text-sm font-semibold text-foreground">Patient Portal</p>
-                <p className="text-xs text-muted-foreground">/portal/login</p>
-              </div>
-              <ExternalLink className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-            </a>
-
-            <a
-              href={apiHealthUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-between rounded-2xl border border-border bg-slate-50/70 px-4 py-3.5 transition-colors hover:border-sky-300 hover:bg-sky-50/60 dark:bg-slate-950/50 dark:hover:border-sky-800 dark:hover:bg-sky-950/30"
-            >
-              <div>
-                <p className="text-sm font-semibold text-foreground">API Health Endpoint</p>
-                <p className="truncate font-mono text-xs text-muted-foreground">{apiHealthUrl}</p>
-              </div>
-              <ExternalLink className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-            </a>
-          </div>
-        </Card>
-      </div>
+          <a
+            href={apiHealthUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 transition-colors hover:bg-surface-muted"
+          >
+            <div className="min-w-0 pr-3">
+              <p className="text-sm font-medium text-foreground">API Health</p>
+              <p className="truncate font-mono text-xs text-muted-foreground">{apiHealthUrl}</p>
+            </div>
+            <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+          </a>
+        </div>
+      </section>
     </div>
   );
 }
