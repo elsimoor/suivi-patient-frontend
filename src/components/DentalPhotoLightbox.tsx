@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Contrast,
   Download,
@@ -93,7 +94,13 @@ export function DentalPhotoLightbox({
     };
   }, [open, focusMouth, url]);
 
-  if (!open) return null;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!open || !mounted) return null;
 
   const activeUrl = focusMouth && croppedUrl ? croppedUrl : url;
 
@@ -121,9 +128,9 @@ export function DentalPhotoLightbox({
 
   const filterCss = `brightness(${brightness}%) contrast(${contrast}%)${invert ? ' invert(1)' : ''}`;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-slate-950/92 text-slate-100"
+      className="fixed inset-0 z-[9999] flex flex-col bg-slate-950/95 text-slate-100"
       onClick={onClose}
     >
       {/* Top Toolbar */}
@@ -323,6 +330,7 @@ export function DentalPhotoLightbox({
           <span className="w-9 text-right tabular-nums text-slate-400">{contrast}%</span>
         </label>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
