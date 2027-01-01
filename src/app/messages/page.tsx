@@ -56,6 +56,28 @@ function getPatientKey(thread: InboxThread): string {
   return `name:${name || thread.followUpId}`;
 }
 
+function getRoundOrderTs(thread: InboxThread): number {
+  const anyThread = thread as InboxThread & { roundNumber?: number; createdAt?: string };
+  if (anyThread.createdAt) {
+    const t = new Date(anyThread.createdAt).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  // MongoDB ObjectIds embed the exact creation second in the first 8 hex characters
+  if (/^[0-9a-f]{24}$/i.test(thread.followUpId)) {
+    return parseInt(thread.followUpId.slice(0, 8), 16) * 1000;
+  }
+  return new Date(thread.updatedAt || 0).getTime();
+}
+
+function compareRoundsAsc(a: InboxThread, b: InboxThread): number {
+  const ra = (a as InboxThread & { roundNumber?: number }).roundNumber;
+  const rb = (b as InboxThread & { roundNumber?: number }).roundNumber;
+  if (typeof ra === 'number' && typeof rb === 'number' && ra !== rb) {
+    return ra - rb;
+  }
+  return getRoundOrderTs(a) - getRoundOrderTs(b);
+}
+
 export default function MessagesPage() {
   const [threads, setThreads] = useState<InboxThread[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,12 +125,9 @@ export default function MessagesPage() {
 
     const groups: GroupedPatientConversation[] = [];
     map.forEach((groupThreads, key) => {
-      // Order rounds newest first
-      const sorted = [...groupThreads].sort((a, b) => {
-        const ta = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
-        const tb = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
-        return tb - ta;
-      });
+      // Order rounds chronologically (oldest = R1, newest = Rn) so labels match Follow-Up Rounds
+      const sortedAsc = [...groupThreads].sort(compareRoundsAsc);
+      const sorted = [...sortedAsc].reverse(); // newest first for display
       const latestThread = sorted[0];
       const totalMessages = sorted.reduce(
         (sum, item) => sum + (item.messages?.length ?? item.messageCount ?? 0),
@@ -177,13 +196,14 @@ export default function MessagesPage() {
     [groupedConversations, selectedPatientKey],
   );
 
-  // Assign stable chronological round labels (R1 oldest .. Rn newest)
+  // Assign stable chronological round labels matching real Follow-Up Rounds (R1 oldest .. Rn newest)
   const roundLabels = useMemo(() => {
     const labels = new Map<string, string>();
     if (!activeGroup) return labels;
-    const chronological = [...activeGroup.threads].reverse();
+    const chronological = [...activeGroup.threads].sort(compareRoundsAsc);
     chronological.forEach((t, idx) => {
-      labels.set(t.followUpId, `R${idx + 1}`);
+      const explicitRound = (t as InboxThread & { roundNumber?: number }).roundNumber;
+      labels.set(t.followUpId, `R${typeof explicitRound === 'number' && explicitRound > 0 ? explicitRound : idx + 1}`);
     });
     return labels;
   }, [activeGroup]);
