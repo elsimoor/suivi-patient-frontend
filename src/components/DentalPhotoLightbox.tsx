@@ -18,7 +18,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { detectMouthFocus } from '@/lib/mouthDetector';
+import { detectMouthFocus, toCorsSafeImageUrl } from '@/lib/mouthDetector';
 import { cn } from '@/lib/utils';
 
 type AnnotationColor = '#ef4444' | '#f59e0b';
@@ -298,7 +298,7 @@ export function DentalPhotoLightbox({
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve();
         img.onerror = () => reject(new Error('Image load failed'));
-        img.src = activeUrl;
+        img.src = toCorsSafeImageUrl(activeUrl);
       });
 
       const w = img.naturalWidth || imgRef.current?.naturalWidth || 1200;

@@ -96,7 +96,7 @@ export interface MouthFocusResult {
   reason: 'detected' | 'no_face' | 'cors_or_load' | 'unavailable';
 }
 
-function toCorsSafeImageUrl(rawUrl: string): string {
+export function toCorsSafeImageUrl(rawUrl: string): string {
   if (!rawUrl || rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl.startsWith('/')) {
     return rawUrl;
   }
