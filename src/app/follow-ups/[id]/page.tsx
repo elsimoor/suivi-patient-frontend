@@ -853,6 +853,7 @@ export default function FollowUpDetailPage() {
                 )}
               </div>
 
+              {/* SMS button hidden for now
               <a
                 href={buildSmsUrl(followUp.patientPhone, followUp.patientName, magicUrl)}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-muted"
@@ -860,6 +861,7 @@ export default function FollowUpDetailPage() {
                 <Smartphone className="h-3.5 w-3.5" />
                 SMS
               </a>
+              */}
 
               <Button
                 type="button"
