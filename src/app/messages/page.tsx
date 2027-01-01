@@ -15,8 +15,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
-import { getMessagesInbox, sendDentistMessage } from '@/lib/api';
-import type { InboxThread } from '@/lib/types';
+import { getMediaUrl, getMessagesInbox, sendDentistMessage } from '@/lib/api';
+import type { FollowUpMessage, InboxThread } from '@/lib/types';
 import { cn, formatDate, formatRelativeTime } from '@/lib/utils';
 
 const QUICK_REPLIES = [
@@ -25,6 +25,23 @@ const QUICK_REPLIES = [
   'Call the clinic if pain increases',
 ];
 
+interface GroupedPatientConversation {
+  key: string;
+  patientName: string;
+  patientPhone?: string;
+  threads: InboxThread[]; // ordered newest first
+  latestThread: InboxThread;
+  totalMessages: number;
+  lastMessage?: FollowUpMessage | null;
+  lastMessageAt?: string;
+}
+
+interface TaggedMessage extends FollowUpMessage {
+  followUpId: string;
+  roundLabel: string;
+  roundStatus: InboxThread['status'];
+}
+
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'P';
@@ -32,12 +49,20 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+function getPatientKey(thread: InboxThread): string {
+  const phone = (thread.patientPhone || '').replace(/\D+/g, '');
+  if (phone.length >= 6) return `phone:${phone}`;
+  const name = (thread.patientName || '').trim().toLowerCase();
+  return `name:${name || thread.followUpId}`;
+}
+
 export default function MessagesPage() {
   const [threads, setThreads] = useState<InboxThread[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedPatientKey, setSelectedPatientKey] = useState<string | null>(null);
+  const [selectedRoundId, setSelectedRoundId] = useState<string>('all');
   const [mobileShowChat, setMobileShowChat] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
@@ -50,10 +75,6 @@ export default function MessagesPage() {
       const res = await getMessagesInbox();
       const list = Array.isArray(res?.threads) ? res.threads : [];
       setThreads(list);
-      setSelectedId((prev) => {
-        if (prev && list.some((t) => t.followUpId === prev)) return prev;
-        return list.length > 0 ? list[0].followUpId : null;
-      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to load messages inbox';
       toast.error(msg);
@@ -67,45 +88,161 @@ export default function MessagesPage() {
     loadInbox(false);
   }, [loadInbox]);
 
-  const filteredThreads = useMemo(() => {
+  // Group follow-up threads into one conversation row per patient
+  const groupedConversations = useMemo<GroupedPatientConversation[]>(() => {
+    const map = new Map<string, InboxThread[]>();
+    for (const t of threads) {
+      const key = getPatientKey(t);
+      const existing = map.get(key);
+      if (existing) {
+        existing.push(t);
+      } else {
+        map.set(key, [t]);
+      }
+    }
+
+    const groups: GroupedPatientConversation[] = [];
+    map.forEach((groupThreads, key) => {
+      // Order rounds newest first
+      const sorted = [...groupThreads].sort((a, b) => {
+        const ta = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+        const tb = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+        return tb - ta;
+      });
+      const latestThread = sorted[0];
+      const totalMessages = sorted.reduce(
+        (sum, item) => sum + (item.messages?.length ?? item.messageCount ?? 0),
+        0,
+      );
+
+      // Find newest message across all rounds
+      let latestMsg: FollowUpMessage | null = null;
+      let latestTime = 0;
+      for (const item of sorted) {
+        const candidate =
+          item.lastMessage ||
+          (item.messages?.length ? item.messages[item.messages.length - 1] : null);
+        if (candidate) {
+          const ts = new Date(candidate.createdAt || 0).getTime();
+          if (ts >= latestTime) {
+            latestTime = ts;
+            latestMsg = candidate;
+          }
+        }
+      }
+
+      groups.push({
+        key,
+        patientName: latestThread.patientName,
+        patientPhone: latestThread.patientPhone,
+        threads: sorted,
+        latestThread,
+        totalMessages,
+        lastMessage: latestMsg,
+        lastMessageAt: latestMsg?.createdAt || latestThread.lastMessageAt || latestThread.updatedAt,
+      });
+    });
+
+    return groups.sort((a, b) => {
+      const ta = new Date(a.lastMessageAt || 0).getTime();
+      const tb = new Date(b.lastMessageAt || 0).getTime();
+      return tb - ta;
+    });
+  }, [threads]);
+
+  // Select first patient automatically when loaded
+  useEffect(() => {
+    if (groupedConversations.length === 0) return;
+    setSelectedPatientKey((prev) => {
+      if (prev && groupedConversations.some((g) => g.key === prev)) return prev;
+      return groupedConversations[0].key;
+    });
+  }, [groupedConversations]);
+
+  const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return threads;
-    return threads.filter((t) => {
-      const lastText = t.lastMessage?.text || '';
+    if (!q) return groupedConversations;
+    return groupedConversations.filter((g) => {
+      const lastText = g.lastMessage?.text || '';
       return (
-        t.patientName.toLowerCase().includes(q) ||
+        g.patientName.toLowerCase().includes(q) ||
         lastText.toLowerCase().includes(q) ||
-        t.status.toLowerCase().includes(q)
+        g.threads.some((t) => t.status.toLowerCase().includes(q))
       );
     });
-  }, [threads, search]);
+  }, [groupedConversations, search]);
 
-  const activeThread = useMemo(
-    () => threads.find((t) => t.followUpId === selectedId) || null,
-    [threads, selectedId],
+  const activeGroup = useMemo(
+    () => groupedConversations.find((g) => g.key === selectedPatientKey) || null,
+    [groupedConversations, selectedPatientKey],
   );
+
+  // Assign stable chronological round labels (R1 oldest .. Rn newest)
+  const roundLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    if (!activeGroup) return labels;
+    const chronological = [...activeGroup.threads].reverse();
+    chronological.forEach((t, idx) => {
+      labels.set(t.followUpId, `R${idx + 1}`);
+    });
+    return labels;
+  }, [activeGroup]);
+
+  const targetReplyThread = useMemo(() => {
+    if (!activeGroup) return null;
+    if (selectedRoundId !== 'all') {
+      return activeGroup.threads.find((t) => t.followUpId === selectedRoundId) || activeGroup.latestThread;
+    }
+    return activeGroup.latestThread;
+  }, [activeGroup, selectedRoundId]);
+
+  const visibleMessages = useMemo<TaggedMessage[]>(() => {
+    if (!activeGroup) return [];
+    const sourceThreads =
+      selectedRoundId === 'all'
+        ? activeGroup.threads
+        : activeGroup.threads.filter((t) => t.followUpId === selectedRoundId);
+
+    const combined: TaggedMessage[] = [];
+    for (const t of sourceThreads) {
+      const roundLabel = roundLabels.get(t.followUpId) || 'R1';
+      for (const msg of t.messages || []) {
+        combined.push({
+          ...msg,
+          followUpId: t.followUpId,
+          roundLabel,
+          roundStatus: t.status,
+        });
+      }
+    }
+
+    return combined.sort(
+      (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(),
+    );
+  }, [activeGroup, selectedRoundId, roundLabels]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeThread?.followUpId, activeThread?.messages?.length]);
+  }, [activeGroup?.key, selectedRoundId, visibleMessages.length]);
 
-  const handleSelectThread = (id: string) => {
-    setSelectedId(id);
+  const handleSelectPatient = (key: string) => {
+    setSelectedPatientKey(key);
+    setSelectedRoundId('all');
     setMobileShowChat(true);
   };
 
   const handleSendReply = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!activeThread) return;
+    if (!targetReplyThread) return;
     const text = replyText.trim();
     if (!text) return;
 
     try {
       setSending(true);
-      const res = await sendDentistMessage(activeThread.followUpId, text);
+      const res = await sendDentistMessage(targetReplyThread.followUpId, text);
       setThreads((prev) =>
         prev.map((t) => {
-          if (t.followUpId !== activeThread.followUpId) return t;
+          if (t.followUpId !== targetReplyThread.followUpId) return t;
           const nextMessages = Array.isArray(res?.messages)
             ? res.messages
             : [...(t.messages || []), res.message];
@@ -137,7 +274,7 @@ export default function MessagesPage() {
             Messages
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Direct patient conversations linked to follow-up cases.
+            One unified conversation per patient, with a filter for each check-in request.
           </p>
         </div>
 
@@ -154,7 +291,7 @@ export default function MessagesPage() {
 
       {/* Split-Pane Inbox */}
       <div className="grid h-[calc(100vh-200px)] min-h-[520px] grid-cols-1 overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-[340px_1fr]">
-        {/* Left Pane: Thread List */}
+        {/* Left Pane: Patient Conversation List (1 row per patient) */}
         <div
           className={cn(
             'flex flex-col border-r border-border bg-surface',
@@ -163,11 +300,14 @@ export default function MessagesPage() {
         >
           <div className="border-b border-border p-3">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                strokeWidth={1.75}
+              />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search conversations…"
+                placeholder="Search patients…"
                 className="h-9 pl-9 text-xs"
               />
             </div>
@@ -186,32 +326,28 @@ export default function MessagesPage() {
                   </div>
                 ))}
               </div>
-            ) : filteredThreads.length === 0 ? (
+            ) : filteredGroups.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center px-6 text-center">
                 <MessageSquareText className="mb-2 h-6 w-6 text-muted-foreground/60" strokeWidth={1.75} />
                 <p className="text-sm font-medium text-foreground">No conversations yet</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {threads.length === 0
+                  {groupedConversations.length === 0
                     ? 'Patient messages will appear here.'
-                    : 'No threads match your search.'}
+                    : 'No patients match your search.'}
                 </p>
               </div>
             ) : (
               <div className="divide-y divide-border">
-                {filteredThreads.map((thread) => {
-                  const isActive = thread.followUpId === selectedId;
-                  const snippet =
-                    thread.lastMessage?.text ||
-                    (thread.messages?.length
-                      ? thread.messages[thread.messages.length - 1].text
-                      : 'No messages yet');
-                  const lastSender = thread.lastMessage?.sender;
+                {filteredGroups.map((group) => {
+                  const isActive = group.key === selectedPatientKey;
+                  const snippet = group.lastMessage?.text || 'No messages yet';
+                  const lastSender = group.lastMessage?.sender;
 
                   return (
                     <button
-                      key={thread.followUpId}
+                      key={group.key}
                       type="button"
-                      onClick={() => handleSelectThread(thread.followUpId)}
+                      onClick={() => handleSelectPatient(group.key)}
                       className={cn(
                         'w-full px-4 py-3 text-left transition-colors',
                         isActive
@@ -228,21 +364,26 @@ export default function MessagesPage() {
                               : 'bg-surface-muted text-foreground',
                           )}
                         >
-                          {getInitials(thread.patientName)}
+                          {getInitials(group.patientName)}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <p className="truncate text-sm font-medium text-foreground">
-                              {thread.patientName}
+                              {group.patientName}
                             </p>
                             <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                              {formatRelativeTime(thread.lastMessageAt || thread.updatedAt)}
+                              {formatRelativeTime(group.lastMessageAt)}
                             </span>
                           </div>
-                          <div className="mt-1 flex items-center gap-2">
-                            <StatusBadge status={thread.status} />
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={group.latestThread.status} />
+                            {group.threads.length > 1 && (
+                              <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+                                {group.threads.length} requests
+                              </span>
+                            )}
                             <span className="text-[11px] tabular-nums text-muted-foreground">
-                              {thread.messageCount}
+                              {group.totalMessages} msg{group.totalMessages === 1 ? '' : 's'}
                             </span>
                           </div>
                           <p className="mt-1 truncate text-xs text-muted-foreground">
@@ -266,66 +407,109 @@ export default function MessagesPage() {
             mobileShowChat ? 'flex' : 'hidden lg:flex',
           )}
         >
-          {!activeThread ? (
+          {!activeGroup || !targetReplyThread ? (
             <div className="flex h-full flex-col items-center justify-center px-6 text-center">
               <MessageSquareText className="mb-2.5 h-7 w-7 text-muted-foreground/60" strokeWidth={1.75} />
               <h3 className="text-sm font-semibold text-foreground">Select a conversation</h3>
               <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                Choose a patient thread on the left to read messages and reply.
+                Choose a patient on the left to read messages across all requests and reply.
               </p>
             </div>
           ) : (
             <>
               {/* Chat Header */}
-              <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
-                <div className="flex min-w-0 items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setMobileShowChat(false)}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground lg:hidden"
-                    aria-label="Back to threads"
-                  >
-                    <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
-                  </button>
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-xs font-semibold text-foreground">
-                    {getInitials(activeThread.patientName)}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-foreground">
-                      {activeThread.patientName}
-                    </p>
-                    <div className="mt-0.5 flex items-center gap-2">
-                      <StatusBadge status={activeThread.status} />
-                      {activeThread.patientPhone && (
-                        <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">
-                          {activeThread.patientPhone}
-                        </span>
-                      )}
+              <div className="border-b border-border px-4 py-3 sm:px-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setMobileShowChat(false)}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground lg:hidden"
+                      aria-label="Back to conversations"
+                    >
+                      <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+                    </button>
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-xs font-semibold text-foreground">
+                      {getInitials(activeGroup.patientName)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {activeGroup.patientName}
+                      </p>
+                      <div className="mt-0.5 flex items-center gap-2">
+                        <StatusBadge status={targetReplyThread.status} />
+                        {activeGroup.patientPhone && (
+                          <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">
+                            {activeGroup.patientPhone}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
+
+                  <Link
+                    href={`/follow-ups/${targetReplyThread.followUpId}`}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-muted"
+                  >
+                    Open Case
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </Link>
                 </div>
 
-                <Link
-                  href={`/follow-ups/${activeThread.followUpId}`}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-muted"
-                >
-                  Open Case
-                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </Link>
+                {/* Per-Request / Round Filter Strip */}
+                {activeGroup.threads.length > 1 && (
+                  <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRoundId('all')}
+                      className={cn(
+                        'shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors',
+                        selectedRoundId === 'all'
+                          ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-500 dark:text-slate-950'
+                          : 'border-border bg-background text-muted-foreground hover:bg-surface-muted hover:text-foreground',
+                      )}
+                    >
+                      All Requests ({activeGroup.totalMessages})
+                    </button>
+                    {activeGroup.threads.map((t) => {
+                      const label = roundLabels.get(t.followUpId) || 'R1';
+                      const count = t.messages?.length ?? t.messageCount ?? 0;
+                      const active = selectedRoundId === t.followUpId;
+                      return (
+                        <button
+                          key={t.followUpId}
+                          type="button"
+                          onClick={() => setSelectedRoundId(t.followUpId)}
+                          className={cn(
+                            'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums',
+                            active
+                              ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-500 dark:text-slate-950'
+                              : 'border-border bg-background text-muted-foreground hover:bg-surface-muted hover:text-foreground',
+                          )}
+                        >
+                          <span>{label}</span>
+                          <span className="opacity-75">· {count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Message Stream */}
               <div className="flex-1 space-y-3 overflow-y-auto bg-background/50 px-4 py-4 sm:px-6">
-                {(activeThread.messages || []).length === 0 ? (
+                {visibleMessages.length === 0 ? (
                   <p className="py-12 text-center text-xs text-muted-foreground">
-                    No messages in this thread yet.
+                    {selectedRoundId === 'all'
+                      ? 'No messages with this patient yet.'
+                      : 'No messages for this request yet.'}
                   </p>
                 ) : (
-                  activeThread.messages.map((msg, idx) => {
+                  visibleMessages.map((msg, idx) => {
                     const isDentist = msg.sender === 'dentist';
                     return (
                       <div
-                        key={msg._id || `${idx}-${msg.createdAt}`}
+                        key={msg._id || `${msg.followUpId}-${idx}-${msg.createdAt}`}
                         className={cn('flex', isDentist ? 'justify-end' : 'justify-start')}
                       >
                         <div
@@ -336,14 +520,30 @@ export default function MessagesPage() {
                               : 'border border-border bg-surface text-foreground',
                           )}
                         >
-                          <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                          {msg.audioUrl && (
+                            <audio
+                              controls
+                              preload="metadata"
+                              src={getMediaUrl(msg.audioUrl)}
+                              className="mb-1.5 h-8 w-56 max-w-full"
+                            />
+                          )}
+                          {msg.text && (
+                            <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                          )}
                           <p
                             className={cn(
                               'mt-1 text-[10px] tabular-nums',
-                              isDentist ? 'text-teal-50/80 dark:text-slate-950/70' : 'text-muted-foreground',
+                              isDentist
+                                ? 'text-teal-50/80 dark:text-slate-950/70'
+                                : 'text-muted-foreground',
                             )}
                           >
-                            {isDentist ? 'You' : 'Patient'} · {formatDate(msg.createdAt, true)}
+                            {isDentist ? 'You' : 'Patient'}
+                            {activeGroup.threads.length > 1 && selectedRoundId === 'all'
+                              ? ` · ${msg.roundLabel}`
+                              : ''}{' '}
+                            · {formatDate(msg.createdAt, true)}
                           </p>
                         </div>
                       </div>
@@ -372,7 +572,11 @@ export default function MessagesPage() {
                   <Input
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder={`Reply to ${activeThread.patientName}…`}
+                    placeholder={`Reply to ${activeGroup.patientName}${
+                      activeGroup.threads.length > 1
+                        ? ` (${roundLabels.get(targetReplyThread.followUpId) || 'latest'})`
+                        : ''
+                    }…`}
                     className="flex-1"
                     disabled={sending}
                   />
