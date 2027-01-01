@@ -280,9 +280,34 @@ export default function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [, setHealth] = useState<HealthResponse | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
+  const [painFilter, setPainFilter] = useState<'all' | 'any' | 'low' | 'moderate' | 'high'>('all');
   const [search, setSearch] = useState('');
   const [showAllRounds, setShowAllRounds] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+
+  // Apply deep-link filters from Analytics (?filter=...&pain=...&allRounds=1)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const filterParam = params.get('filter');
+    const painParam = params.get('pain');
+    const allRoundsParam = params.get('allRounds');
+
+    if (
+      filterParam &&
+      ['all', 'urgent', 'overdue', 'pending', 'photos_received', 'needs_retake', 'completed'].includes(
+        filterParam,
+      )
+    ) {
+      setActiveTab(filterParam as FilterTab);
+    }
+    if (painParam && ['any', 'low', 'moderate', 'high'].includes(painParam)) {
+      setPainFilter(painParam as 'any' | 'low' | 'moderate' | 'high');
+    }
+    if (allRoundsParam === '1' || allRoundsParam === 'true') {
+      setShowAllRounds(true);
+    }
+  }, []);
 
   const loadData = useCallback(async (isRefresh = false) => {
     try {
@@ -376,6 +401,13 @@ export default function DashboardPage() {
       } else if (activeTab !== 'all' && item.status !== activeTab) {
         return false;
       }
+      if (painFilter !== 'all') {
+        const pain = getLatestPain(item);
+        if (pain === null) return false;
+        if (painFilter === 'low' && pain > 3) return false;
+        if (painFilter === 'moderate' && (pain < 4 || pain > 6)) return false;
+        if (painFilter === 'high' && pain < 7) return false;
+      }
       if (!q) return true;
       return (
         item.patientName.toLowerCase().includes(q) ||
@@ -384,7 +416,7 @@ export default function DashboardPage() {
         (item.instructions || '').toLowerCase().includes(q)
       );
     });
-  }, [visibleSource, activeTab, search]);
+  }, [visibleSource, activeTab, painFilter, search]);
 
   const handleCopyLink = async (item: FollowUp) => {
     const url = buildMagicPortalUrl(item.magicToken, item.magicLink);
@@ -583,6 +615,26 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+          {painFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setPainFilter('all')}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+              title="Clear pain filter"
+            >
+              Pain:{' '}
+              {painFilter === 'any'
+                ? 'Rated'
+                : painFilter === 'low'
+                  ? 'Low (0–3)'
+                  : painFilter === 'moderate'
+                    ? 'Moderate (4–6)'
+                    : 'High (7–10)'}
+              <span aria-hidden="true" className="ml-0.5 text-sm leading-none">
+                ×
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowAllRounds((prev) => !prev)}

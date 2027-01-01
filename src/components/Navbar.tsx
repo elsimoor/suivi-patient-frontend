@@ -15,6 +15,7 @@ export function Navbar() {
   if (
     pathname?.startsWith('/portal') ||
     pathname?.startsWith('/dashboard') ||
+    pathname?.startsWith('/analytics') ||
     pathname?.startsWith('/patients') ||
     pathname?.startsWith('/messages') ||
     pathname?.startsWith('/settings') ||

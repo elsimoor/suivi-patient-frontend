@@ -266,36 +266,42 @@ export default function AnalyticsPage() {
         </Button>
       </div>
 
-      {/* KPI Cards */}
+      {/* KPI Cards (all clickable -> deep-link filtered Dashboard) */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="Total Follow-Ups"
           value={String(metrics.total)}
+          href="/dashboard?filter=all&allRounds=1"
           loading={loading}
         />
         <KpiCard
           label="Response Rate"
           value={`${metrics.responseRate}%`}
+          href="/dashboard?filter=photos_received&allRounds=1"
           loading={loading}
         />
         <KpiCard
           label="Completion Rate"
           value={`${metrics.completionRate}%`}
+          href="/dashboard?filter=completed&allRounds=1"
           loading={loading}
         />
         <KpiCard
           label="Retake Rate"
           value={`${metrics.retakeRate}%`}
+          href="/dashboard?filter=needs_retake&allRounds=1"
           loading={loading}
         />
         <KpiCard
           label="Avg Pain Score"
           value={metrics.avgPain !== null ? `${metrics.avgPain}/10` : '—'}
+          href="/dashboard?filter=all&pain=any&allRounds=1"
           loading={loading}
         />
         <KpiCard
           label="Urgent Cases"
           value={String(metrics.urgentCount)}
+          href="/dashboard?filter=urgent&allRounds=1"
           accent={metrics.urgentCount > 0 ? 'rose' : 'default'}
           loading={loading}
         />
@@ -333,11 +339,12 @@ export default function AnalyticsPage() {
                     const width = (count / metrics.total) * 100;
                     if (width <= 0) return null;
                     return (
-                      <div
+                      <Link
                         key={seg.key}
-                        className={cn('h-full transition-all duration-300', seg.barClass)}
+                        href={`/dashboard?filter=${seg.key}&allRounds=1`}
+                        className={cn('h-full transition-opacity hover:opacity-80', seg.barClass)}
                         style={{ width: `${width}%` }}
-                        title={`${seg.label}: ${count} (${formatPercent(count, metrics.total)}%)`}
+                        title={`View ${seg.label} (${count})`}
                       />
                     );
                   })}
@@ -348,9 +355,10 @@ export default function AnalyticsPage() {
                   const count = metrics.byStatus[seg.key];
                   const pct = formatPercent(count, metrics.total);
                   return (
-                    <div
+                    <Link
                       key={seg.key}
-                      className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2.5"
+                      href={`/dashboard?filter=${seg.key}&allRounds=1`}
+                      className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2.5 transition-colors hover:border-teal-600/50 hover:bg-surface-muted/60 dark:hover:border-teal-500/50"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <span className={cn('h-2 w-2 shrink-0 rounded-full', seg.dotClass)} />
@@ -362,7 +370,7 @@ export default function AnalyticsPage() {
                         <span className="text-sm font-semibold text-foreground">{count}</span>
                         <span className="ml-1.5 text-[11px] text-muted-foreground">{pct}%</span>
                       </div>
-                    </div>
+                    </Link>
                   );
                 })}
               </div>
@@ -391,7 +399,11 @@ export default function AnalyticsPage() {
           ) : (
             <div className="space-y-4">
               {painDistribution.map((band) => (
-                <div key={band.key}>
+                <Link
+                  key={band.key}
+                  href={`/dashboard?filter=all&pain=${band.key}&allRounds=1`}
+                  className="block rounded-lg border border-transparent p-2 -mx-2 transition-colors hover:border-border hover:bg-surface-muted/50"
+                >
                   <div className="mb-1.5 flex items-center justify-between text-xs">
                     <span className="font-medium text-foreground">{band.label}</span>
                     <span className="tabular-nums text-muted-foreground">
@@ -406,7 +418,7 @@ export default function AnalyticsPage() {
                       style={{ width: `${band.pct}%` }}
                     />
                   </div>
-                </div>
+                </Link>
               ))}
               {metrics.painCount === 0 && (
                 <p className="pt-1 text-xs text-muted-foreground">
@@ -543,26 +555,35 @@ export default function AnalyticsPage() {
 function KpiCard({
   label,
   value,
+  href,
   accent = 'default',
   loading = false,
 }: {
   label: string;
   value: string;
+  href: string;
   accent?: 'default' | 'rose';
   loading?: boolean;
 }) {
   return (
-    <div
+    <Link
+      href={href}
       className={cn(
-        'rounded-xl border bg-surface p-4',
+        'group block rounded-xl border bg-surface p-4 transition-colors hover:bg-surface-muted/50',
         accent === 'rose'
-          ? 'border-rose-200 dark:border-rose-900/70'
-          : 'border-border',
+          ? 'border-rose-200 hover:border-rose-400 dark:border-rose-900/70 dark:hover:border-rose-700'
+          : 'border-border hover:border-teal-600/50 dark:hover:border-teal-500/50',
       )}
     >
-      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        {label}
-      </p>
+      <div className="flex items-center justify-between gap-1">
+        <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          {label}
+        </p>
+        <ArrowRight
+          className="h-3 w-3 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-teal-700 dark:group-hover:text-teal-400"
+          strokeWidth={1.75}
+        />
+      </div>
       {loading ? (
         <Skeleton className="mt-2 h-7 w-16" />
       ) : (
@@ -577,6 +598,6 @@ function KpiCard({
           {value}
         </p>
       )}
-    </div>
+    </Link>
   );
 }
