@@ -609,7 +609,7 @@ export default function FollowUpDetailPage() {
       />
 
       {/* Patient Header & Magic Link Bar */}
-      <Card className="overflow-hidden">
+      <Card className="relative z-20 overflow-visible">
         <div className="p-5 sm:p-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
             <div>
