@@ -12,6 +12,8 @@ import {
   History,
   Lock,
   MessageSquare,
+  PhoneCall,
+  ShieldAlert,
   Sparkles,
   Trash2,
   Video,
@@ -23,13 +25,25 @@ import { PatientCameraModal } from '@/components/PatientCameraModal';
 import { usePortalToken } from '@/components/portal/PortalTokenContext';
 import {
   JOURNEY_STEPS,
-  SYMPTOM_CHIPS,
   getJourneyStepIndex,
 } from '@/components/portal/portalData';
+import {
+  RED_FLAG_CANONICAL_LABELS,
+  type RedFlagKey,
+} from '@/components/portal/portalI18n';
 import { clearPortalDraft, loadPortalDraft, savePortalDraft } from '@/lib/portalDraft';
 import { submitPortalFollowUp } from '@/lib/api';
 import { ANGLE_META, getAngleLabel, type DentalAngle } from '@/lib/types';
 import { cn, formatDate, getPainMeta } from '@/lib/utils';
+
+const RED_FLAG_KEYS: RedFlagKey[] = [
+  'fever',
+  'uncontrolled_bleeding',
+  'trouble_swallowing_breathing',
+  'spreading_swelling',
+];
+
+const CLINIC_EMERGENCY_PHONE = process.env.NEXT_PUBLIC_CLINIC_PHONE || '+212500000000';
 
 interface SelectedAngleFile {
   file: File;
@@ -41,6 +55,7 @@ export default function PortalCheckInPage() {
     token,
     portal,
     setPortal,
+    t,
     hasSession,
     latestFeedback,
     submittedSummary,
@@ -53,6 +68,7 @@ export default function PortalCheckInPage() {
   const [showOptionalVideo, setShowOptionalVideo] = useState(false);
   const [painLevel, setPainLevel] = useState<number>(2);
   const [patientNote, setPatientNote] = useState('');
+  const [selectedRedFlags, setSelectedRedFlags] = useState<RedFlagKey[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -204,6 +220,12 @@ export default function PortalCheckInPage() {
     });
   };
 
+  const handleToggleRedFlag = (key: RedFlagKey) => {
+    setSelectedRedFlags((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || !portal) return;
@@ -242,8 +264,22 @@ export default function PortalCheckInPage() {
     if (portal.painScaleRequired) {
       formData.append('painLevel', String(painLevel));
     }
-    if (patientNote.trim()) {
-      formData.append('patientNote', patientNote.trim());
+
+    const trimmedNote = patientNote.trim();
+    const redFlagTag =
+      selectedRedFlags.length > 0
+        ? `[URGENT RED FLAG] (${selectedRedFlags
+            .map((k) => RED_FLAG_CANONICAL_LABELS[k])
+            .join(', ')})`
+        : '';
+    const finalNote = redFlagTag
+      ? trimmedNote
+        ? `${redFlagTag} ${trimmedNote}`
+        : redFlagTag
+      : trimmedNote;
+
+    if (finalNote) {
+      formData.append('patientNote', finalNote);
     }
 
     try {
@@ -263,7 +299,7 @@ export default function PortalCheckInPage() {
         photoCount: photoEntries.length,
         hasVideo: Boolean(videoFile),
         painLevel: portal.painScaleRequired ? painLevel : null,
-        note: patientNote.trim(),
+        note: finalNote,
       });
       if (res.submission) {
         setPortal((prev) =>
@@ -286,6 +322,13 @@ export default function PortalCheckInPage() {
     }
   };
 
+  const journeyLabels: Record<string, string> = {
+    requested: t.journey.requested,
+    sent: t.journey.sent,
+    review: t.journey.review,
+    done: t.journey.done,
+  };
+
   return (
     <div className="space-y-5">
       {/* Calm Header Banner */}
@@ -297,24 +340,22 @@ export default function PortalCheckInPage() {
                 href={hasSession ? '/portal/dashboard' : `${base}/overview`}
                 className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
-                ← Overview
+                ← {t.checkIn.backToOverview}
               </Link>
               {portal.dueDate && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-                  Due {formatDate(portal.dueDate)}
+                  {t.common.duePrefix(formatDate(portal.dueDate))}
                 </span>
               )}
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-              Hi, {portal.patientName.split(' ')[0]}
+              {t.common.hiPrefix}, {portal.patientName.split(' ')[0]}
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Follow the simple steps below to send your check-in photos to your dentist.
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{t.checkIn.subtitle}</p>
           </div>
           <div className="flex shrink-0 items-center gap-3 rounded-xl border border-border bg-background px-4 py-2.5 sm:flex-col sm:items-end sm:gap-0.5">
             <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Photos Ready
+              {t.checkIn.photosReady}
             </span>
             <span className="text-xl font-semibold tabular-nums text-teal-700 dark:text-teal-400">
               {capturedCount}/{requestedAngles.length}
@@ -327,7 +368,7 @@ export default function PortalCheckInPage() {
       <div className="rounded-2xl border border-border bg-surface px-4 py-3.5">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Recovery Journey
+            {t.journey.title}
           </p>
           <span
             className={cn(
@@ -340,10 +381,10 @@ export default function PortalCheckInPage() {
             )}
           >
             {portal.status === 'completed'
-              ? 'All Done'
+              ? t.common.allDone
               : isNeedsRetake
-                ? 'Retake Requested'
-                : `Step ${Math.min(stepIndex + 1, 4)} of 4`}
+                ? t.common.retakeRequested
+                : t.common.stepOf(Math.min(stepIndex + 1, 4), 4)}
           </span>
         </div>
 
@@ -400,7 +441,7 @@ export default function PortalCheckInPage() {
                           : 'text-muted-foreground',
                   )}
                 >
-                  {isRetakeStep ? 'Retake' : step.label}
+                  {isRetakeStep ? t.common.retakeShort : journeyLabels[step.key] || step.label}
                 </span>
               </div>
             );
@@ -420,31 +461,31 @@ export default function PortalCheckInPage() {
           </div>
           <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
             <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
-            Received safely
+            {t.checkIn.receivedSafely}
           </span>
           <h2 className="mt-3 text-xl font-semibold tracking-tight text-foreground">
-            Thank you, {portal.patientName.split(' ')[0]}!
+            {t.checkIn.thankYouTitle(portal.patientName.split(' ')[0])}
           </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Your dentist has received your update and will review it shortly.
-          </p>
+          <p className="mt-2 text-sm text-muted-foreground">{t.checkIn.thankYouSubtitle}</p>
 
-          <div className="mt-5 space-y-2 rounded-xl border border-border bg-surface-muted/40 p-4 text-left text-sm">
+          <div className="mt-5 space-y-2 rounded-xl border border-border bg-surface-muted/40 p-4 text-start text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Photos uploaded</span>
+              <span className="text-muted-foreground">{t.checkIn.photosUploaded}</span>
               <span className="font-semibold tabular-nums text-foreground">
                 {submittedSummary.photoCount}
               </span>
             </div>
             {submittedSummary.hasVideo && (
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Video clip</span>
-                <span className="font-semibold text-teal-700 dark:text-teal-300">Included</span>
+                <span className="text-muted-foreground">{t.checkIn.videoClip}</span>
+                <span className="font-semibold text-teal-700 dark:text-teal-300">
+                  {t.checkIn.included}
+                </span>
               </div>
             )}
             {submittedSummary.painLevel !== null && (
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Pain level</span>
+                <span className="text-muted-foreground">{t.checkIn.painLevel}</span>
                 <span className="font-semibold tabular-nums text-foreground">
                   {submittedSummary.painLevel}/10 {getPainMeta(submittedSummary.painLevel).emoji}
                 </span>
@@ -455,12 +496,12 @@ export default function PortalCheckInPage() {
           <div className="mt-5 flex flex-wrap gap-2">
             <Link href={`${base}/care`} className="flex-1">
               <Button type="button" variant="outline" className="w-full">
-                Care Checklist
+                {t.checkIn.careChecklistBtn}
               </Button>
             </Link>
             <Link href={`${base}/history`} className="flex-1">
               <Button type="button" variant="teal" className="w-full">
-                View History
+                {t.checkIn.viewHistoryBtn}
               </Button>
             </Link>
           </div>
@@ -470,29 +511,27 @@ export default function PortalCheckInPage() {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted text-teal-700 dark:text-teal-400">
             <Lock className="h-7 w-7" strokeWidth={1.75} />
           </div>
-          <h2 className="text-xl font-semibold text-foreground">
-            Photos Received — Under Dentist Review
-          </h2>
+          <h2 className="text-xl font-semibold text-foreground">{t.checkIn.lockedTitle}</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            You have already submitted this check-in. New photo uploads are locked until your dentist reviews your photos and requests a retake or a new check-in round.
+            {t.checkIn.lockedSubtitle}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2.5">
             <Link href={`${base}/history`}>
               <Button type="button" variant="outline">
                 <History className="h-4 w-4" strokeWidth={1.75} />
-                View Submitted Photos
+                {t.checkIn.viewSubmittedPhotos}
               </Button>
             </Link>
             <Link href={`${base}/care`}>
               <Button type="button" variant="outline">
                 <CheckSquare className="h-4 w-4" strokeWidth={1.75} />
-                Care Checklist
+                {t.checkIn.careChecklistBtn}
               </Button>
             </Link>
             <Link href={`${base}/messages`}>
               <Button type="button" variant="teal">
                 <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
-                Message Dentist
+                {t.checkIn.messageDentist}
               </Button>
             </Link>
           </div>
@@ -503,15 +542,13 @@ export default function PortalCheckInPage() {
             <CheckCircle2 className="h-8 w-8" strokeWidth={1.75} />
           </div>
           <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            Follow-Up Completed
+            {t.checkIn.completedTitle}
           </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Great news! Your dentist has reviewed your photos and marked this follow-up as complete.
-          </p>
+          <p className="mt-2 text-sm text-muted-foreground">{t.checkIn.completedSubtitle}</p>
           {latestFeedback && (
-            <div className="mt-5 rounded-xl border border-emerald-200/70 bg-emerald-50/60 p-4 text-left text-sm dark:border-emerald-800/60 dark:bg-emerald-950/40">
+            <div className="mt-5 rounded-xl border border-emerald-200/70 bg-emerald-50/60 p-4 text-start text-sm dark:border-emerald-800/60 dark:bg-emerald-950/40">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                Note from your dentist
+                {t.checkIn.dentistNoteLabel}
               </p>
               <p className="text-foreground">{latestFeedback.message}</p>
             </div>
@@ -520,13 +557,13 @@ export default function PortalCheckInPage() {
             <Link href={`${base}/history`}>
               <Button type="button" variant="outline">
                 <History className="h-4 w-4" strokeWidth={1.75} />
-                View History
+                {t.checkIn.viewHistoryBtn}
               </Button>
             </Link>
             <Link href={`${base}/messages`}>
               <Button type="button" variant="teal">
                 <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
-                Message Dentist
+                {t.checkIn.messageDentist}
               </Button>
             </Link>
           </div>
@@ -542,11 +579,10 @@ export default function PortalCheckInPage() {
                 />
                 <div>
                   <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
-                    Your dentist requested a quick retake
+                    {t.checkIn.retakeBannerTitle}
                   </p>
                   <p className="mt-1 text-sm leading-relaxed text-amber-800 dark:text-amber-200/90">
-                    {latestFeedback?.message ||
-                      'Please retake the requested photos in bright, even lighting so we can see clearly.'}
+                    {latestFeedback?.message || t.checkIn.retakeBannerFallback}
                   </p>
                 </div>
               </div>
@@ -556,7 +592,7 @@ export default function PortalCheckInPage() {
           {portal.instructions && (
             <div className="rounded-2xl border border-border bg-surface-muted/40 p-4">
               <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Clinic Instructions
+                {t.checkIn.clinicInstructions}
               </p>
               <p className="text-sm leading-relaxed text-foreground">{portal.instructions}</p>
             </div>
@@ -564,14 +600,17 @@ export default function PortalCheckInPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex items-center justify-between px-1">
-              <h2 className="text-sm font-semibold text-foreground">Guided Photos</h2>
+              <h2 className="text-sm font-semibold text-foreground">{t.checkIn.guidedPhotos}</h2>
               <span className="text-xs font-medium tabular-nums text-teal-700 dark:text-teal-300">
-                {capturedCount} / {requestedAngles.length} ready
+                {t.checkIn.readyCount(capturedCount, requestedAngles.length)}
               </span>
             </div>
 
             {requestedAngles.map((angle) => {
               const meta = ANGLE_META[angle];
+              const localizedAngle = t.checkIn.angles[angle];
+              const angleLabel = localizedAngle?.label || (meta ? meta.label : getAngleLabel(angle));
+              const angleTip = localizedAngle?.tip || meta?.tip || 'Take a clear, well-lit photo of this area.';
               const selected = angleFiles[angle];
 
               return (
@@ -587,7 +626,7 @@ export default function PortalCheckInPage() {
                       <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-teal-200 bg-slate-950/5">
                         <img
                           src={selected.previewUrl}
-                          alt={getAngleLabel(angle)}
+                          alt={angleLabel}
                           className="h-full w-full object-cover"
                         />
                       </div>
@@ -599,18 +638,16 @@ export default function PortalCheckInPage() {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-foreground">
-                          {meta ? meta.label : getAngleLabel(angle)}
-                        </h3>
+                        <h3 className="text-sm font-semibold text-foreground">{angleLabel}</h3>
                         {selected && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 dark:bg-teal-950/70 dark:text-teal-300">
                             <CheckCircle2 className="h-3 w-3" strokeWidth={1.75} />
-                            Added
+                            {t.checkIn.addedBadge}
                           </span>
                         )}
                       </div>
                       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        {meta?.tip || 'Take a clear, well-lit photo of this area.'}
+                        {angleTip}
                       </p>
 
                       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -620,11 +657,11 @@ export default function PortalCheckInPage() {
                           className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
                         >
                           <Camera className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          {selected ? 'Retake Guided' : 'Guided Camera'}
+                          {selected ? t.checkIn.retakeGuided : t.checkIn.guidedCamera}
                         </button>
 
                         <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-muted">
-                          {selected ? 'Replace File' : 'Take / Upload Photo'}
+                          {selected ? t.checkIn.replaceFile : t.checkIn.takeUploadPhoto}
                           <input
                             type="file"
                             accept="image/*"
@@ -663,11 +700,9 @@ export default function PortalCheckInPage() {
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-foreground">
-                      Short Video Clip {portal.requireVideo ? '' : '(Optional)'}
+                      {t.checkIn.videoTitle} {portal.requireVideo ? '' : t.checkIn.optionalTag}
                     </h3>
-                    <p className="text-xs text-muted-foreground">
-                      A 5–10 second clip helps show jaw movement or areas hard to photograph.
-                    </p>
+                    <p className="text-xs text-muted-foreground">{t.checkIn.videoTip}</p>
                   </div>
                 </div>
 
@@ -680,7 +715,7 @@ export default function PortalCheckInPage() {
                 <div className="mt-3 flex items-center gap-2">
                   <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 dark:bg-teal-500 dark:text-slate-950">
                     <Video className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {videoFile ? 'Replace Video' : 'Record / Upload Video'}
+                    {videoFile ? t.checkIn.replaceVideo : t.checkIn.recordUploadVideo}
                     <input
                       type="file"
                       accept="video/*"
@@ -712,7 +747,7 @@ export default function PortalCheckInPage() {
                 className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-surface px-4 py-3 text-xs font-medium text-muted-foreground transition-colors hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300"
               >
                 <Video className="h-4 w-4" strokeWidth={1.75} />
-                Add an optional short video clip
+                {t.checkIn.addOptionalVideo}
               </button>
             )}
 
@@ -720,7 +755,9 @@ export default function PortalCheckInPage() {
             {portal.painScaleRequired && (
               <div className="rounded-2xl border border-border bg-surface p-5">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-foreground">Current Pain Level</h2>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {t.checkIn.currentPainLevel}
+                  </h2>
                   <span
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums',
@@ -750,24 +787,101 @@ export default function PortalCheckInPage() {
                 />
 
                 <div className="mt-2 flex items-center justify-between text-[11px] font-medium text-muted-foreground">
-                  <span>1 — No pain</span>
-                  <span>5 — Moderate</span>
-                  <span>10 — Severe</span>
+                  <span>{t.checkIn.painLow}</span>
+                  <span>{t.checkIn.painMid}</span>
+                  <span>{t.checkIn.painHigh}</span>
                 </div>
               </div>
             )}
 
+            {/* Emergency Red-Flag Symptom Triage */}
+            <div className="rounded-2xl border border-border bg-surface p-5">
+              <div className="mb-1 flex items-center gap-2">
+                <ShieldAlert
+                  className={cn(
+                    'h-4 w-4 shrink-0',
+                    selectedRedFlags.length > 0
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-muted-foreground',
+                  )}
+                  strokeWidth={1.75}
+                />
+                <h2 className="text-sm font-semibold text-foreground">{t.redFlag.sectionTitle}</h2>
+              </div>
+              <p className="mb-3 text-[11px] text-muted-foreground">{t.redFlag.sectionHint}</p>
+
+              <div className="flex flex-wrap gap-1.5">
+                {RED_FLAG_KEYS.map((key) => {
+                  const active = selectedRedFlags.includes(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleToggleRedFlag(key)}
+                      aria-pressed={active}
+                      className={cn(
+                        'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                        active
+                          ? 'border-rose-500 bg-rose-50 text-rose-800 dark:border-rose-500 dark:bg-rose-950/60 dark:text-rose-200'
+                          : 'border-border bg-surface-muted/40 text-muted-foreground hover:border-rose-400 hover:text-rose-700 dark:hover:text-rose-300',
+                      )}
+                    >
+                      {active ? '⚠ ' : '+ '}
+                      {t.redFlag.chips[key]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedRedFlags.length > 0 && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-900 dark:border-rose-800/80 dark:bg-rose-950/50 dark:text-rose-100"
+                >
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle
+                      className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400"
+                      strokeWidth={1.75}
+                    />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <p className="text-sm font-semibold">{t.redFlag.warningTitle}</p>
+                      <p className="text-xs leading-relaxed text-rose-800 dark:text-rose-200">
+                        {t.redFlag.warningBody}
+                      </p>
+                      <p className="text-xs font-medium text-rose-900 dark:text-rose-100">
+                        {t.redFlag.selectedPrefix}{' '}
+                        {selectedRedFlags.map((k) => t.redFlag.chips[k]).join(', ')}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <a
+                          href={`tel:${CLINIC_EMERGENCY_PHONE}`}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-rose-800 dark:bg-rose-600 dark:hover:bg-rose-500"
+                        >
+                          <PhoneCall className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          {t.redFlag.callNow}
+                        </a>
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-rose-800/90 dark:text-rose-200/85">
+                        {t.redFlag.emergencyNote}
+                      </p>
+                      <p className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                        {t.redFlag.autoTagNote}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Symptom note */}
             <div className="rounded-2xl border border-border bg-surface p-5">
               <label className="mb-2 block text-sm font-semibold text-foreground">
-                Any symptoms or questions?{' '}
-                <span className="font-normal text-muted-foreground">(optional)</span>
+                {t.checkIn.symptomsQuestion}{' '}
+                <span className="font-normal text-muted-foreground">{t.checkIn.optionalParen}</span>
               </label>
-              <p className="mb-2 text-[11px] text-muted-foreground">
-                Tap quick options below to add or remove them:
-              </p>
+              <p className="mb-2 text-[11px] text-muted-foreground">{t.checkIn.symptomTapHint}</p>
               <div className="mb-3 flex flex-wrap gap-1.5">
-                {SYMPTOM_CHIPS.map((chip) => {
+                {t.checkIn.symptomChips.map((chip) => {
                   const active = patientNote
                     .toLowerCase()
                     .split(/,\s*/)
@@ -795,14 +909,14 @@ export default function PortalCheckInPage() {
                 value={patientNote}
                 onChange={(e) => setPatientNote(e.target.value)}
                 rows={3}
-                placeholder="Mention any swelling, sensitivity to cold, loose sutures, or anything you'd like your dentist to know..."
+                placeholder={t.checkIn.notePlaceholder}
               />
             </div>
 
             {submitting && (
               <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-800/70 dark:bg-teal-950/40">
                 <div className="mb-2 flex items-center justify-between text-xs font-medium text-teal-800 dark:text-teal-200">
-                  <span>Uploading securely to your clinic…</span>
+                  <span>{t.checkIn.uploadingStatus}</span>
                   <span className="tabular-nums">{uploadProgress}%</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-teal-200/60 dark:bg-teal-900">
@@ -823,17 +937,19 @@ export default function PortalCheckInPage() {
                   />
                   <div className="space-y-0.5">
                     <p className="font-semibold tabular-nums">
-                      All requested photos are required before submitting ({capturedCount}/
-                      {requestedAngles.length} ready)
+                      {t.checkIn.allPhotosRequired(capturedCount, requestedAngles.length)}
                     </p>
                     {missingAngles.length > 0 && (
                       <p className="text-amber-800/90 dark:text-amber-200/85">
-                        Missing: {missingAngles.map((a) => getAngleLabel(a)).join(', ')}
+                        {t.checkIn.missingPrefix}{' '}
+                        {missingAngles
+                          .map((a) => t.checkIn.angles[a]?.label || getAngleLabel(a))
+                          .join(', ')}
                       </p>
                     )}
                     {missingVideo && (
                       <p className="text-amber-800/90 dark:text-amber-200/85">
-                        Missing: Required short video clip
+                        {t.checkIn.missingVideo}
                       </p>
                     )}
                   </div>
@@ -850,12 +966,12 @@ export default function PortalCheckInPage() {
               className="h-14 w-full rounded-2xl text-base font-semibold disabled:cursor-not-allowed disabled:opacity-55"
             >
               {submitting
-                ? 'Sending Follow-Up…'
+                ? t.checkIn.sendingBtn
                 : missingAngles.length > 0
-                  ? `Add ${missingAngles.length} remaining photo${missingAngles.length > 1 ? 's' : ''} to submit`
+                  ? t.checkIn.addRemainingPhotos(missingAngles.length)
                   : missingVideo
-                    ? 'Add required video to submit'
-                    : 'Submit Follow-Up'}
+                    ? t.checkIn.addRequiredVideo
+                    : t.checkIn.submitBtn}
             </Button>
           </form>
         </div>

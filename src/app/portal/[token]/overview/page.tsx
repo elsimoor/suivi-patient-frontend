@@ -27,6 +27,7 @@ export default function PortalOverviewPage() {
   const {
     token,
     portal,
+    t,
     messages,
     checklist,
     completedChecklistCount,
@@ -43,6 +44,13 @@ export default function PortalOverviewPage() {
   const isNeedsRetake = portal.status === 'needs_retake' && !submittedSummary;
   const countdown = getCountdownLabel(portal.dueDate);
 
+  const journeyLabels: Record<string, string> = {
+    requested: t.journey.requested,
+    sent: t.journey.sent,
+    review: t.journey.review,
+    done: t.journey.done,
+  };
+
   const latestPainSub = pastSubmissions.find(
     (s) => typeof s.painLevel === 'number' && s.painLevel > 0,
   );
@@ -53,23 +61,17 @@ export default function PortalOverviewPage() {
     .reverse()
     .find((m) => m.sender === 'dentist');
 
-  const statusHeadline =
+  const statusKey =
     portal.status === 'completed'
-      ? 'Follow-Up Completed'
+      ? 'completed'
       : portal.status === 'photos_received' || submittedSummary
-        ? 'Photos Under Review'
+        ? 'under_review'
         : portal.status === 'needs_retake'
-          ? 'Retake Requested'
-          : 'Check-In Ready';
+          ? 'needs_retake'
+          : 'pending';
 
-  const statusDescription =
-    portal.status === 'completed'
-      ? 'Your dentist has reviewed your photos and completed this follow-up.'
-      : portal.status === 'photos_received' || submittedSummary
-        ? 'Your photos have been received safely and are waiting for dentist review.'
-        : portal.status === 'needs_retake'
-          ? 'Your dentist asked for a quick retake of your photos for a clearer view.'
-          : 'Take your guided photos and share how you are feeling with your clinic.';
+  const statusHeadline = t.overview.statusHeadlines[statusKey];
+  const statusDescription = t.overview.statusDescriptions[statusKey];
 
   return (
     <div className="space-y-5">
@@ -80,7 +82,7 @@ export default function PortalOverviewPage() {
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                 <CalendarCheck2 className="h-3 w-3" strokeWidth={1.75} />
-                Recovery Overview
+                {t.overview.badge}
               </span>
               {countdown && (
                 <span
@@ -97,11 +99,9 @@ export default function PortalOverviewPage() {
               )}
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-              Welcome back, {firstName}
+              {t.overview.welcomeBack(firstName)}
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Everything you need for your dental follow-up in one place.
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{t.overview.subtitle}</p>
           </div>
 
           <Link href={base} className="shrink-0">
@@ -109,12 +109,12 @@ export default function PortalOverviewPage() {
               {portal.status === 'photos_received' || portal.status === 'completed' ? (
                 <>
                   <Lock className="h-4 w-4" strokeWidth={1.75} />
-                  View Check-In
+                  {t.overview.viewCheckIn}
                 </>
               ) : (
                 <>
                   <Camera className="h-4 w-4" strokeWidth={1.75} />
-                  {isNeedsRetake ? 'Retake Photos' : 'Start Check-In'}
+                  {isNeedsRetake ? t.overview.retakePhotos : t.overview.startCheckIn}
                 </>
               )}
             </Button>
@@ -127,14 +127,14 @@ export default function PortalOverviewPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Current Status
+              {t.overview.currentStatus}
             </p>
             <h2 className="mt-1 text-base font-semibold text-foreground">{statusHeadline}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{statusDescription}</p>
           </div>
           <Link href={base} className="shrink-0">
             <Button variant="outline" size="sm">
-              Open Check-In
+              {t.overview.openCheckIn}
               <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </Button>
           </Link>
@@ -144,14 +144,14 @@ export default function PortalOverviewPage() {
         <div className="mt-5 border-t border-border pt-4">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Recovery Journey
+              {t.journey.title}
             </p>
             <span className="text-[11px] font-semibold tabular-nums text-teal-700 dark:text-teal-300">
               {portal.status === 'completed'
-                ? 'All Done'
+                ? t.common.allDone
                 : isNeedsRetake
-                  ? 'Retake Requested'
-                  : `Step ${Math.min(stepIndex + 1, 4)} of 4`}
+                  ? t.common.retakeRequested
+                  : t.common.stepOf(Math.min(stepIndex + 1, 4), 4)}
             </span>
           </div>
           <div className="relative flex items-start justify-between">
@@ -195,7 +195,7 @@ export default function PortalOverviewPage() {
                     {isDone ? <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} /> : idx + 1}
                   </div>
                   <span className="text-[10px] font-medium text-muted-foreground">
-                    {isRetakeStep ? 'Retake' : step.label}
+                    {isRetakeStep ? t.common.retakeShort : journeyLabels[step.key] || step.label}
                   </span>
                 </div>
               );
@@ -208,7 +208,7 @@ export default function PortalOverviewPage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-border bg-surface p-4">
           <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Submissions
+            {t.overview.submissions}
           </p>
           <p className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
             {pastSubmissions.length}
@@ -217,7 +217,7 @@ export default function PortalOverviewPage() {
 
         <div className="rounded-2xl border border-border bg-surface p-4">
           <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Care Tasks
+            {t.overview.careTasks}
           </p>
           <p className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
             {completedChecklistCount}/{checklist.length}
@@ -226,7 +226,7 @@ export default function PortalOverviewPage() {
 
         <div className="rounded-2xl border border-border bg-surface p-4">
           <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Latest Pain
+            {t.overview.latestPain}
           </p>
           <p className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
             {latestPain !== null ? `${latestPain}/10` : '—'}
@@ -238,7 +238,7 @@ export default function PortalOverviewPage() {
 
         <div className="rounded-2xl border border-border bg-surface p-4">
           <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Messages
+            {t.overview.messages}
           </p>
           <p className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
             {messages.length}
@@ -252,13 +252,13 @@ export default function PortalOverviewPage() {
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Activity className="h-4 w-4 text-teal-700 dark:text-teal-400" strokeWidth={1.75} />
-              <h2 className="text-sm font-semibold text-foreground">Comfort & Pain Trend</h2>
+              <h2 className="text-sm font-semibold text-foreground">{t.overview.painTrendTitle}</h2>
             </div>
             <Link
               href={`${base}/history`}
               className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-300"
             >
-              View History →
+              {t.overview.viewHistory}
             </Link>
           </div>
           <PainTrendChart submissions={portal.submissions || []} />
@@ -278,7 +278,9 @@ export default function PortalOverviewPage() {
                   className="h-4 w-4 text-teal-700 dark:text-teal-400"
                   strokeWidth={1.75}
                 />
-                <h2 className="text-sm font-semibold text-foreground">Care Plan Progress</h2>
+                <h2 className="text-sm font-semibold text-foreground">
+                  {t.overview.carePlanProgress}
+                </h2>
               </div>
               <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-foreground">
                 {checklistPct}%
@@ -286,8 +288,8 @@ export default function PortalOverviewPage() {
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
               {checklist.length === 0
-                ? 'No daily tasks assigned yet.'
-                : `${completedChecklistCount} of ${checklist.length} recovery tasks completed.`}
+                ? t.overview.noDailyTasks
+                : t.overview.tasksCompletedOf(completedChecklistCount, checklist.length)}
             </p>
             <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-surface-muted">
               <div
@@ -302,7 +304,7 @@ export default function PortalOverviewPage() {
             </div>
           </div>
           <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-teal-700 group-hover:underline dark:text-teal-300">
-            Open Care Plan
+            {t.overview.openCarePlan}
             <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
           </span>
         </Link>
@@ -317,7 +319,9 @@ export default function PortalOverviewPage() {
                 className="h-4 w-4 text-teal-700 dark:text-teal-400"
                 strokeWidth={1.75}
               />
-              <h2 className="text-sm font-semibold text-foreground">Latest Dentist Message</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                {t.overview.latestDentistMessage}
+              </h2>
             </div>
             {latestDentistMessage ? (
               <div className="mt-2.5">
@@ -329,13 +333,11 @@ export default function PortalOverviewPage() {
                 </p>
               </div>
             ) : (
-              <p className="mt-2 text-xs text-muted-foreground">
-                No messages from your dentist yet. You can ask a question anytime.
-              </p>
+              <p className="mt-2 text-xs text-muted-foreground">{t.overview.noDentistMessage}</p>
             )}
           </div>
           <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-teal-700 group-hover:underline dark:text-teal-300">
-            Open Messages
+            {t.overview.openMessages}
             <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
           </span>
         </Link>

@@ -44,10 +44,23 @@ import {
   getPainMeta,
 } from '@/lib/utils';
 
-type FilterTab = 'all' | 'overdue' | FollowUpStatus;
+type FilterTab = 'all' | 'urgent' | 'overdue' | FollowUpStatus;
+
+type TriageLevel = 'urgent' | 'review' | 'on_track';
+
+interface TriageMeta {
+  level: TriageLevel;
+  label: string;
+  reasons: string[];
+  badgeClass: string;
+  dotClass: string;
+}
+
+const RED_FLAG_REGEX = /bleeding|fever|swelling|urgent\s*red\s*flag/i;
 
 const FILTER_TABS: { key: FilterTab; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'urgent', label: 'Urgent' },
   { key: 'pending', label: 'Pending' },
   { key: 'photos_received', label: 'Photos Received' },
   { key: 'needs_retake', label: 'Needs Retake' },
@@ -194,6 +207,72 @@ function getLatestPain(item: FollowUp): number | null {
   return null;
 }
 
+function getLatestNote(item: FollowUp): string {
+  if (!item.submissions || item.submissions.length === 0) return '';
+  for (let i = item.submissions.length - 1; i >= 0; i -= 1) {
+    const note = item.submissions[i]?.patientNote;
+    if (typeof note === 'string' && note.trim()) return note.trim();
+  }
+  return '';
+}
+
+function hasUnreadPatientMessages(item: FollowUp): boolean {
+  return (item.messages || []).some((m) => m.sender === 'patient' && m.read === false);
+}
+
+function getTriageMeta(item: FollowUp): TriageMeta {
+  const reasons: string[] = [];
+  const latestPain = getLatestPain(item);
+  const latestNote = getLatestNote(item);
+  const redFlagMatch = RED_FLAG_REGEX.test(latestNote);
+
+  if (item.status !== 'completed') {
+    if (latestPain !== null && latestPain >= 7) {
+      reasons.push(`Pain ${latestPain}/10`);
+    }
+    if (redFlagMatch) {
+      const match = latestNote.match(RED_FLAG_REGEX);
+      reasons.push(match ? match[0] : 'Red flag');
+    }
+    if (reasons.length > 0) {
+      return {
+        level: 'urgent',
+        label: 'Urgent',
+        reasons,
+        badgeClass:
+          'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-300',
+        dotClass: 'bg-rose-500',
+      };
+    }
+
+    if (item.status === 'photos_received') {
+      reasons.push('Photos received');
+    }
+    if (hasUnreadPatientMessages(item)) {
+      reasons.push('Unread message');
+    }
+    if (reasons.length > 0) {
+      return {
+        level: 'review',
+        label: 'Needs Review',
+        reasons,
+        badgeClass:
+          'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/70 dark:bg-amber-950/50 dark:text-amber-300',
+        dotClass: 'bg-amber-500',
+      };
+    }
+  }
+
+  return {
+    level: 'on_track',
+    label: 'On Track',
+    reasons: [],
+    badgeClass:
+      'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/50 dark:text-emerald-300',
+    dotClass: 'bg-emerald-500',
+  };
+}
+
 export default function DashboardPage() {
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
@@ -241,6 +320,7 @@ export default function DashboardPage() {
   const stats = useMemo(() => {
     const counts = {
       active: 0,
+      urgent: 0,
       overdue: 0,
       pending: 0,
       photos_received: 0,
@@ -254,6 +334,7 @@ export default function DashboardPage() {
       else if (item.status === 'completed') counts.completed += 1;
       if (item.status !== 'completed') counts.active += 1;
       if (isFollowUpOverdue(item)) counts.overdue += 1;
+      if (getTriageMeta(item).level === 'urgent') counts.urgent += 1;
     }
     return counts;
   }, [visibleSource]);
@@ -288,7 +369,9 @@ export default function DashboardPage() {
   const filteredFollowUps = useMemo(() => {
     const q = search.trim().toLowerCase();
     return visibleSource.filter((item) => {
-      if (activeTab === 'overdue') {
+      if (activeTab === 'urgent') {
+        if (getTriageMeta(item).level !== 'urgent') return false;
+      } else if (activeTab === 'overdue') {
         if (!isFollowUpOverdue(item)) return false;
       } else if (activeTab !== 'all' && item.status !== activeTab) {
         return false;
@@ -462,9 +545,12 @@ export default function DashboardPage() {
             const count =
               tab.key === 'all'
                 ? visibleSource.length
-                : tab.key === 'overdue'
-                  ? stats.overdue
-                  : visibleSource.filter((f) => f.status === tab.key).length;
+                : tab.key === 'urgent'
+                  ? stats.urgent
+                  : tab.key === 'overdue'
+                    ? stats.overdue
+                    : visibleSource.filter((f) => f.status === tab.key).length;
+            const isUrgent = tab.key === 'urgent';
             return (
               <button
                 key={tab.key}
@@ -473,10 +559,22 @@ export default function DashboardPage() {
                 className={cn(
                   'inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors',
                   active
-                    ? 'bg-teal-700/10 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300'
-                    : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
+                    ? isUrgent
+                      ? 'bg-rose-500/10 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+                      : 'bg-teal-700/10 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300'
+                    : isUrgent && count > 0
+                      ? 'text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40'
+                      : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
                 )}
               >
+                {isUrgent && (
+                  <span
+                    className={cn(
+                      'h-1.5 w-1.5 rounded-full',
+                      count > 0 ? 'bg-rose-500' : 'bg-rose-300 dark:bg-rose-800',
+                    )}
+                  />
+                )}
                 {tab.label}
                 <span className="tabular-nums text-[11px] opacity-75">{count}</span>
               </button>
@@ -567,13 +665,18 @@ export default function DashboardPage() {
             const hasLogin = Boolean(item.patientAuth?.hasPassword || item.patientAuth?.requireLogin);
             const totalRounds = roundCounts.get(item._id) ?? 1;
             const versionNum = item.roundNumber ?? totalRounds;
+            const triage = getTriageMeta(item);
 
             return (
               <div
                 key={item._id}
                 className={cn(
                   'flex h-full flex-col justify-between rounded-xl border bg-surface p-5 transition-colors hover:border-slate-300 dark:hover:border-slate-600',
-                  overdue ? 'border-rose-300 dark:border-rose-900/70' : 'border-border',
+                  triage.level === 'urgent'
+                    ? 'border-rose-300 dark:border-rose-900/70'
+                    : overdue
+                      ? 'border-rose-300 dark:border-rose-900/70'
+                      : 'border-border',
                 )}
               >
                 <div>
@@ -619,6 +722,29 @@ export default function DashboardPage() {
                       </p>
                     </div>
                     <StatusBadge status={item.status} />
+                  </div>
+
+                  {/* Smart Priority Triage Badge */}
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums',
+                        triage.badgeClass,
+                      )}
+                      title={
+                        triage.reasons.length > 0
+                          ? triage.reasons.join(' · ')
+                          : 'No urgent flags or unread items'
+                      }
+                    >
+                      <span className={cn('h-1.5 w-1.5 rounded-full', triage.dotClass)} />
+                      {triage.label}
+                    </span>
+                    {triage.level === 'urgent' && triage.reasons.length > 0 && (
+                      <span className="truncate text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                        {triage.reasons.join(' · ')}
+                      </span>
+                    )}
                   </div>
 
                   {/* Requested angles */}

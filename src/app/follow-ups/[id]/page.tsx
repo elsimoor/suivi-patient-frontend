@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -12,6 +12,7 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
   Copy,
   ExternalLink,
   KeyRound,
@@ -74,6 +75,14 @@ import {
   formatDate,
   getPainMeta,
 } from '@/lib/utils';
+import {
+  WHATSAPP_LANGUAGES,
+  WHATSAPP_TEMPLATES,
+  buildWhatsAppTemplateMessage,
+  buildWhatsAppTemplateUrl,
+  type WhatsAppLanguage,
+  type WhatsAppTemplateKey,
+} from '@/lib/whatsappTemplates';
 
 export default function FollowUpDetailPage() {
   const params = useParams<{ id: string }>();
@@ -113,6 +122,29 @@ export default function FollowUpDetailPage() {
 
   // Lightbox state
   const [lightbox, setLightbox] = useState<{ url: string; label: string } | null>(null);
+
+  // WhatsApp Templates popover state
+  const [waMenuOpen, setWaMenuOpen] = useState(false);
+  const [waLang, setWaLang] = useState<WhatsAppLanguage>('fr');
+  const waMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!waMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (waMenuRef.current && !waMenuRef.current.contains(e.target as Node)) {
+        setWaMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWaMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [waMenuOpen]);
 
   // Request Another Check-In (Next Round) mini modal state
   const [nextRoundOpen, setNextRoundOpen] = useState(false);
@@ -652,6 +684,124 @@ export default function FollowUpDetailPage() {
                 <MessageCircle className="h-3.5 w-3.5" />
                 WhatsApp
               </a>
+
+              <div ref={waMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setWaMenuOpen((prev) => !prev)}
+                  aria-expanded={waMenuOpen}
+                  aria-haspopup="menu"
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors',
+                    waMenuOpen
+                      ? 'border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-500 dark:bg-teal-950/50 dark:text-teal-300'
+                      : 'border-border bg-surface text-foreground hover:bg-surface-muted',
+                  )}
+                >
+                  <MessageSquare className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={1.75} />
+                  Templates
+                  <ChevronDown
+                    className={cn('h-3.5 w-3.5 transition-transform', waMenuOpen && 'rotate-180')}
+                    strokeWidth={1.75}
+                  />
+                </button>
+
+                {waMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-3 shadow-lg"
+                  >
+                    <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-border pb-2">
+                      <span className="text-xs font-semibold text-foreground">
+                        WhatsApp Templates
+                      </span>
+                      <div className="inline-flex items-center rounded-lg border border-border bg-surface-muted/60 p-0.5">
+                        {WHATSAPP_LANGUAGES.map((lang) => (
+                          <button
+                            key={lang.code}
+                            type="button"
+                            onClick={() => setWaLang(lang.code)}
+                            className={cn(
+                              'rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                              waLang === lang.code
+                                ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
+                                : 'text-muted-foreground hover:text-foreground',
+                            )}
+                          >
+                            {lang.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {WHATSAPP_TEMPLATES.map((tpl) => {
+                        const ctx = {
+                          patientName: followUp.patientName,
+                          portalUrl: magicUrl,
+                          dueDate: followUp.dueDate,
+                        };
+                        const waUrl = buildWhatsAppTemplateUrl(
+                          followUp.patientPhone,
+                          tpl.key as WhatsAppTemplateKey,
+                          waLang,
+                          ctx,
+                        );
+                        const handleCopyTemplate = async () => {
+                          try {
+                            const text = buildWhatsAppTemplateMessage(
+                              tpl.key as WhatsAppTemplateKey,
+                              waLang,
+                              ctx,
+                            );
+                            await navigator.clipboard.writeText(text);
+                            toast.success(`${tpl.shortLabel} template (${waLang.toUpperCase()}) copied`);
+                          } catch {
+                            toast.error('Could not copy template');
+                          }
+                        };
+
+                        return (
+                          <div
+                            key={tpl.key}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background px-2.5 py-2 transition-colors hover:border-slate-300 dark:hover:border-slate-600"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-medium text-foreground">
+                                {tpl.label}
+                              </p>
+                              <p className="truncate text-[11px] text-muted-foreground">
+                                {tpl.description}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={handleCopyTemplate}
+                                title={`Copy ${tpl.label} (${waLang.toUpperCase()})`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
+                              >
+                                <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </button>
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={() => setWaMenuOpen(false)}
+                                title={`Send ${tpl.label} via WhatsApp (${waLang.toUpperCase()})`}
+                                className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-600 px-2 text-[11px] font-medium text-white transition-colors hover:bg-emerald-700"
+                              >
+                                <MessageCircle className="h-3 w-3" strokeWidth={1.75} />
+                                Send
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <a
                 href={buildSmsUrl(followUp.patientPhone, followUp.patientName, magicUrl)}

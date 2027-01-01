@@ -33,6 +33,12 @@ import {
   sendPatientMessage,
   togglePatientChecklistItem,
 } from '@/lib/api';
+import {
+  PORTAL_LANG_STORAGE_KEY,
+  getPortalTranslations,
+  type PortalLang,
+  type PortalTranslations,
+} from '@/components/portal/portalI18n';
 import type {
   ChecklistItem,
   DentistFeedback,
@@ -59,6 +65,10 @@ interface PortalTokenContextValue {
   token: string;
   portal: PortalFollowUp | null;
   setPortal: React.Dispatch<React.SetStateAction<PortalFollowUp | null>>;
+  lang: PortalLang;
+  setLang: (next: PortalLang) => void;
+  dir: 'ltr' | 'rtl';
+  t: PortalTranslations;
   loading: boolean;
   error: string | null;
   authGate: AuthGateInfo | null;
@@ -110,8 +120,32 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
   const router = useRouter();
 
   const [portal, setPortal] = useState<PortalFollowUp | null>(null);
+  const [lang, setLangState] = useState<PortalLang>('en');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(PORTAL_LANG_STORAGE_KEY);
+      if (saved === 'fr' || saved === 'ar' || saved === 'en') {
+        setLangState(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const setLang = useCallback((next: PortalLang) => {
+    setLangState(next);
+    try {
+      window.localStorage.setItem(PORTAL_LANG_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const dir: 'ltr' | 'rtl' = lang === 'ar' ? 'rtl' : 'ltr';
+  const t = useMemo(() => getPortalTranslations(lang), [lang]);
 
   // Auth gate state
   const [authGate, setAuthGate] = useState<AuthGateInfo | null>(null);
@@ -274,6 +308,10 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
       token,
       portal,
       setPortal,
+      lang,
+      setLang,
+      dir,
+      t,
       loading,
       error,
       authGate,
@@ -308,6 +346,10 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
     [
       token,
       portal,
+      lang,
+      setLang,
+      dir,
+      t,
       loading,
       error,
       authGate,
@@ -339,18 +381,22 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
 
   if (loading) {
     return (
-      <div className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 py-12 text-center">
+      <div
+        dir={dir}
+        className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 py-12 text-center"
+      >
         <Loader2 className="h-8 w-8 animate-spin text-teal-600 dark:text-teal-400" />
-        <p className="mt-3 text-sm font-medium text-muted-foreground">
-          Preparing your secure follow-up…
-        </p>
+        <p className="mt-3 text-sm font-medium text-muted-foreground">{t.common.loading}</p>
       </div>
     );
   }
 
   if (authGate) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-sky-50/60 via-background to-teal-50/40 px-4 py-10 dark:from-slate-950 dark:via-background dark:to-slate-950">
+      <div
+        dir={dir}
+        className="min-h-screen bg-gradient-to-b from-sky-50/60 via-background to-teal-50/40 px-4 py-10 dark:from-slate-950 dark:via-background dark:to-slate-950"
+      >
         <div className="mx-auto max-w-md">
           <div className="mb-8 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -358,15 +404,15 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
                 <HeartPulse className="h-5 w-5" strokeWidth={1.75} />
               </div>
               <div className="leading-tight">
-                <p className="text-sm font-semibold text-foreground">Dental Follow-Up</p>
-                <p className="text-[11px] text-muted-foreground">Protected Access</p>
+                <p className="text-sm font-semibold text-foreground">{t.common.dentalFollowUp}</p>
+                <p className="text-[11px] text-muted-foreground">{t.common.protectedAccess}</p>
               </div>
             </div>
             <Link
               href="/portal/login"
               className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-300"
             >
-              All follow-ups
+              {t.common.allFollowUps}
             </Link>
           </div>
 
@@ -380,11 +426,9 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
                 <Lock className="h-6 w-6" strokeWidth={1.75} />
               </div>
               <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                Hi, {authGate.patientName.split(' ')[0]}
+                {t.common.hiPrefix}, {authGate.patientName.split(' ')[0]}
               </h1>
-              <p className="mt-1.5 text-sm text-muted-foreground">
-                This follow-up is password-protected. Please sign in to unlock your photos, checklist, and messages.
-              </p>
+              <p className="mt-1.5 text-sm text-muted-foreground">{t.common.signInPrompt}</p>
             </div>
 
             {gateError && (
@@ -396,14 +440,14 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
             <form onSubmit={handleGateLogin} className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-foreground">
-                  Username
+                  {t.common.username}
                 </label>
                 <div className="relative">
                   <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={gateUsername}
                     onChange={(e) => setGateUsername(e.target.value)}
-                    placeholder="Your username, email, or phone"
+                    placeholder={t.common.usernamePlaceholder}
                     className="h-11 pl-10"
                     autoComplete="username"
                   />
@@ -412,7 +456,7 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
 
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-foreground">
-                  Password
+                  {t.common.password}
                 </label>
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -420,7 +464,7 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
                     type={gateShowPass ? 'text' : 'password'}
                     value={gatePassword}
                     onChange={(e) => setGatePassword(e.target.value)}
-                    placeholder="Enter password"
+                    placeholder={t.common.passwordPlaceholder}
                     className="h-11 pl-10 pr-10"
                     autoComplete="current-password"
                     autoFocus
@@ -428,7 +472,7 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
                   <button
                     type="button"
                     onClick={() => setGateShowPass((p) => !p)}
-                    aria-label={gateShowPass ? 'Hide password' : 'Show password'}
+                    aria-label={gateShowPass ? t.common.hidePassword : t.common.showPassword}
                     className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground"
                   >
                     {gateShowPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -443,7 +487,7 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
                 loading={gateSubmitting}
                 className="h-12 w-full rounded-xl text-sm font-semibold"
               >
-                Unlock Follow-Up
+                {t.common.unlockFollowUp}
               </Button>
             </form>
           </motion.div>
@@ -454,14 +498,16 @@ export function PortalTokenProvider({ token, children }: PortalTokenProviderProp
 
   if (error || !portal) {
     return (
-      <div className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 py-12 text-center">
+      <div
+        dir={dir}
+        className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 py-12 text-center"
+      >
         <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
           <AlertTriangle className="h-7 w-7" strokeWidth={1.75} />
         </div>
-        <h1 className="text-xl font-semibold text-foreground">Link unavailable</h1>
+        <h1 className="text-xl font-semibold text-foreground">{t.common.linkUnavailable}</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          {error ||
-            'This follow-up link is invalid or has expired. Please contact your dental clinic for a new link.'}
+          {error || t.common.linkInvalidFallback}
         </p>
       </div>
     );

@@ -3,9 +3,10 @@
 import React from 'react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { Camera, CheckSquare, History, MessageSquare } from 'lucide-react';
+import { Camera, CheckSquare, Globe, History, MessageSquare } from 'lucide-react';
 import { PatientShell, type PatientView } from '@/components/PatientShell';
 import { PortalTokenProvider, usePortalToken } from '@/components/portal/PortalTokenContext';
+import { PORTAL_LANG_OPTIONS } from '@/components/portal/portalI18n';
 import { cn } from '@/lib/utils';
 
 function getActiveView(pathname: string, token: string): PatientView {
@@ -48,6 +49,10 @@ function PortalTokenLayoutInner({ children }: { children: React.ReactNode }) {
   const {
     token,
     portal,
+    lang,
+    setLang,
+    dir,
+    t,
     sessionUsername,
     messages,
     checklist,
@@ -72,27 +77,27 @@ function PortalTokenLayoutInner({ children }: { children: React.ReactNode }) {
   const topTabs = [
     {
       href: base,
-      label: 'Submit',
+      label: t.tabs.submit,
       icon: Camera,
       active: pathname === base || pathname === `${base}/`,
     },
     {
       href: `${base}/history`,
-      label: 'History',
+      label: t.tabs.history,
       icon: History,
       active: pathname === `${base}/history` || pathname.startsWith(`${base}/history/`),
       badge: pastSubmissions.length || undefined,
     },
     {
       href: `${base}/care`,
-      label: 'Care Plan',
+      label: t.tabs.carePlan,
       icon: CheckSquare,
       active: pathname === `${base}/care` || pathname.startsWith(`${base}/care/`),
       badge: checklistRemaining || undefined,
     },
     {
       href: `${base}/messages`,
-      label: 'Messages',
+      label: t.tabs.messages,
       icon: MessageSquare,
       active: pathname === `${base}/messages` || pathname.startsWith(`${base}/messages/`),
       badge: messages.length || undefined,
@@ -111,10 +116,44 @@ function PortalTokenLayoutInner({ children }: { children: React.ReactNode }) {
       checklistRemaining={checklistRemaining}
       onSignOut={handleSignOut}
     >
-      <div className="mx-auto max-w-4xl">
+      <div dir={dir} className="mx-auto max-w-4xl">
+        {/* Compact FR / AR / EN Language Switcher */}
+        <div className="mb-3 flex items-center justify-end">
+          <div
+            role="group"
+            aria-label={t.common.languageLabel}
+            className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface p-1"
+          >
+            <Globe
+              className="mx-1.5 h-3.5 w-3.5 text-muted-foreground"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            {PORTAL_LANG_OPTIONS.map((option) => {
+              const active = lang === option.code;
+              return (
+                <button
+                  key={option.code}
+                  type="button"
+                  onClick={() => setLang(option.code)}
+                  aria-pressed={active}
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors',
+                    active
+                      ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
+                      : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {showTopTabStrip && (
           <nav
-            aria-label="Portal section navigation"
+            aria-label={t.tabs.ariaLabel}
             className="sticky top-2 z-20 mb-5 grid grid-cols-4 gap-1 rounded-2xl border border-border bg-surface/95 p-1 backdrop-blur-sm"
           >
             {topTabs.map((tab) => {
