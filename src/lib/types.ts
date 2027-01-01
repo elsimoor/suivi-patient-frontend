@@ -179,7 +179,16 @@ export interface ChecklistActionPayload {
   completed?: boolean;
 }
 
+export interface LatestRoundHint {
+  id: string;
+  roundNumber: number;
+  status: FollowUpStatus;
+  token: string;
+  dueDate?: string;
+}
+
 export interface PortalFollowUp {
+  latestRound?: LatestRoundHint | null;
   _id: string;
   patientName: string;
   status: FollowUpStatus;

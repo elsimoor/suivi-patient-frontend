@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { Camera, CheckSquare, Globe, History, MessageSquare } from 'lucide-react';
+import { ArrowRight, Camera, CheckSquare, Globe, History, MessageSquare, Sparkles } from 'lucide-react';
 import { PatientShell, type PatientView } from '@/components/PatientShell';
 import { PortalTokenProvider, usePortalToken } from '@/components/portal/PortalTokenContext';
 import { PORTAL_LANG_OPTIONS } from '@/components/portal/portalI18n';
@@ -117,6 +117,30 @@ function PortalTokenLayoutInner({ children }: { children: React.ReactNode }) {
       onSignOut={handleSignOut}
     >
       <div dir={dir} className="mx-auto max-w-4xl">
+        {/* Newer Check-In Round Available Banner */}
+        {portal.latestRound && portal.latestRound.token && portal.latestRound.token !== token && (
+          <div className="mb-4 flex flex-col gap-3 rounded-xl border border-teal-600/35 bg-teal-700/10 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-teal-500/40 dark:bg-teal-500/10">
+            <div className="flex items-start gap-2.5">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-teal-700 dark:text-teal-400" strokeWidth={1.75} />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">
+                  Round {portal.latestRound.roundNumber} check-in is ready
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Your dentist sent a new follow-up request. Switch to it now without needing a new link.
+                </p>
+              </div>
+            </div>
+            <Link
+              href={`/portal/${portal.latestRound.token}`}
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-3.5 text-xs font-medium text-white transition-colors hover:bg-teal-800 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
+            >
+              Open Round {portal.latestRound.roundNumber}
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </Link>
+          </div>
+        )}
+
         {/* Compact FR / AR / EN Language Switcher */}
         <div className="mb-3 flex items-center justify-end">
           <div
