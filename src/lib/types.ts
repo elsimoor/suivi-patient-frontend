@@ -16,6 +16,138 @@ export type FeedbackAction = 'comment' | 'needs_retake' | 'completed';
 
 export type StorageProvider = 'firebase' | 'local';
 
+export type ToothStatus =
+  | 'healthy'
+  | 'caries'
+  | 'filling'
+  | 'crown'
+  | 'root_canal'
+  | 'implant'
+  | 'missing'
+  | 'watch';
+
+export const TOOTH_STATUSES: ToothStatus[] = [
+  'healthy',
+  'caries',
+  'filling',
+  'crown',
+  'root_canal',
+  'implant',
+  'missing',
+  'watch',
+];
+
+export const TOOTH_STATUS_META: Record<
+  ToothStatus,
+  {
+    label: string;
+    shortLabel: string;
+    swatchClass: string;
+    badgeClass: string;
+    fillHex: string;
+    strokeHex: string;
+    darkFillHex: string;
+    darkStrokeHex: string;
+  }
+> = {
+  healthy: {
+    label: 'Healthy',
+    shortLabel: 'Healthy',
+    swatchClass: 'bg-slate-100 border-slate-300 dark:bg-slate-800 dark:border-slate-600',
+    badgeClass:
+      'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    fillHex: '#f8fafc',
+    strokeHex: '#94a3b8',
+    darkFillHex: '#1e293b',
+    darkStrokeHex: '#64748b',
+  },
+  caries: {
+    label: 'Caries',
+    shortLabel: 'Caries',
+    swatchClass: 'bg-rose-200 border-rose-500 dark:bg-rose-900/60 dark:border-rose-500',
+    badgeClass:
+      'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/70',
+    fillHex: '#fecdd3',
+    strokeHex: '#be123c',
+    darkFillHex: '#881337',
+    darkStrokeHex: '#fb7185',
+  },
+  filling: {
+    label: 'Filling',
+    shortLabel: 'Filling',
+    swatchClass: 'bg-sky-200 border-sky-500 dark:bg-sky-900/60 dark:border-sky-500',
+    badgeClass:
+      'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/70',
+    fillHex: '#bae6fd',
+    strokeHex: '#0369a1',
+    darkFillHex: '#0c4a6e',
+    darkStrokeHex: '#38bdf8',
+  },
+  crown: {
+    label: 'Crown',
+    shortLabel: 'Crown',
+    swatchClass: 'bg-amber-200 border-amber-500 dark:bg-amber-900/60 dark:border-amber-500',
+    badgeClass:
+      'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/70',
+    fillHex: '#fde68a',
+    strokeHex: '#b45309',
+    darkFillHex: '#78350f',
+    darkStrokeHex: '#fbbf24',
+  },
+  root_canal: {
+    label: 'Root Canal',
+    shortLabel: 'Endo',
+    swatchClass: 'bg-violet-200 border-violet-500 dark:bg-violet-900/60 dark:border-violet-500',
+    badgeClass:
+      'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/70',
+    fillHex: '#ddd6fe',
+    strokeHex: '#6d28d9',
+    darkFillHex: '#4c1d95',
+    darkStrokeHex: '#a78bfa',
+  },
+  implant: {
+    label: 'Implant',
+    shortLabel: 'Implant',
+    swatchClass: 'bg-teal-200 border-teal-600 dark:bg-teal-900/60 dark:border-teal-400',
+    badgeClass:
+      'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/70',
+    fillHex: '#99f6e4',
+    strokeHex: '#0f766e',
+    darkFillHex: '#134e4a',
+    darkStrokeHex: '#2dd4bf',
+  },
+  missing: {
+    label: 'Missing',
+    shortLabel: 'Missing',
+    swatchClass: 'bg-slate-200 border-dashed border-slate-500 dark:bg-slate-900 dark:border-slate-500',
+    badgeClass:
+      'bg-slate-200/70 text-slate-700 border-slate-300 dark:bg-slate-800/80 dark:text-slate-400 dark:border-slate-600',
+    fillHex: '#e2e8f0',
+    strokeHex: '#64748b',
+    darkFillHex: '#0f172a',
+    darkStrokeHex: '#475569',
+  },
+  watch: {
+    label: 'Watch',
+    shortLabel: 'Watch',
+    swatchClass: 'bg-orange-200 border-orange-500 dark:bg-orange-900/60 dark:border-orange-500',
+    badgeClass:
+      'bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/70',
+    fillHex: '#fed7aa',
+    strokeHex: '#c2410c',
+    darkFillHex: '#7c2d12',
+    darkStrokeHex: '#fb923c',
+  },
+};
+
+export interface ToothRecord {
+  status: ToothStatus;
+  note?: string;
+  updatedAt?: string;
+}
+
+export type DentalChartMap = Record<string, ToothRecord>;
+
 export interface BaselinePhoto {
   _id?: string;
   angle: DentalAngle | string;
@@ -108,6 +240,7 @@ export interface FollowUp {
   dentistFeedback: DentistFeedback[];
   careChecklist?: ChecklistItem[];
   messages?: FollowUpMessage[];
+  dentalChart?: DentalChartMap;
   patientAuth?: PatientAuthInfo;
   magicToken?: string;
   magicLink?: string;
@@ -205,6 +338,7 @@ export interface PortalFollowUp {
   submissions?: FollowUpSubmission[];
   careChecklist?: ChecklistItem[];
   messages?: FollowUpMessage[];
+  dentalChart?: DentalChartMap;
   patientAuth?: PatientAuthInfo;
   magicToken?: string;
   submissionsCount?: number;

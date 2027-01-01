@@ -3,6 +3,7 @@ import type {
   ChecklistActionPayload,
   ChecklistItem,
   CreateFollowUpPayload,
+  DentalChartMap,
   DentistProfile,
   DirectoryPatient,
   FollowUp,
@@ -551,6 +552,19 @@ export async function requestNextRound(
     {
       method: 'POST',
       body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function updateFollowUpDentalChart(
+  followUpId: string,
+  dentalChart: DentalChartMap,
+): Promise<{ followUp?: FollowUp; dentalChart: DentalChartMap }> {
+  return request<{ followUp?: FollowUp; dentalChart: DentalChartMap }>(
+    `/api/follow-ups/${encodeURIComponent(followUpId)}/dental-chart`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ dentalChart }),
     },
   );
 }

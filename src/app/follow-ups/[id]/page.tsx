@@ -45,11 +45,13 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { ComparisonViewer } from '@/components/ComparisonViewer';
 import { DentalPhotoLightbox } from '@/components/DentalPhotoLightbox';
 import { FollowUpTimelineBar } from '@/components/FollowUpTimelineBar';
+import { FollowUpDentalChart } from '@/components/FollowUpDentalChart';
 import { PainTrendChart } from '@/components/PainTrendChart';
 import { VoiceMessageButton } from '@/components/VoiceMessageButton';
 import {
   deleteFollowUp,
   getFollowUp,
+  getFollowUpTimeline,
   getMediaUrl,
   regenerateFollowUpLink,
   requestNextRound,
@@ -65,6 +67,7 @@ import {
   getAngleLabel,
   type ChecklistItem,
   type DentalAngle,
+  type DentalChartMap,
   type FeedbackAction,
   type FollowUp,
   type FollowUpMessage,
@@ -95,6 +98,8 @@ export default function FollowUpDetailPage() {
   const id = params?.id;
 
   const [followUp, setFollowUp] = useState<FollowUp | null>(null);
+  const [previousChart, setPreviousChart] = useState<DentalChartMap | undefined>(undefined);
+  const [previousRoundLabel, setPreviousRoundLabel] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -165,10 +170,29 @@ export default function FollowUpDetailPage() {
     if (!id) return;
     try {
       setLoading(true);
-      const data = await getFollowUp(id);
+      setPreviousChart(undefined);
+      setPreviousRoundLabel(undefined);
+      const [data, timeline] = await Promise.all([
+        getFollowUp(id),
+        getFollowUpTimeline(id).catch(() => null),
+      ]);
       setFollowUp(data);
       setUpdatedInstructions(data.instructions || '');
       setCredUsername(data.patientAuth?.username || data.patientEmail || data.patientPhone || '');
+
+      if (timeline && Array.isArray(timeline.nodes) && timeline.nodes.length > 1) {
+        const currentIndex = timeline.nodes.findIndex((n) => n._id === id);
+        if (currentIndex > 0) {
+          const prevNode = timeline.nodes[currentIndex - 1];
+          try {
+            const prevRound = await getFollowUp(prevNode._id);
+            setPreviousChart(prevRound.dentalChart || {});
+            setPreviousRoundLabel(`Round ${prevNode.roundNumber}`);
+          } catch {
+            // Previous round unavailable; omit longitudinal diff cleanly
+          }
+        }
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to load follow-up');
     } finally {
@@ -861,6 +885,18 @@ export default function FollowUpDetailPage() {
           </div>
         </div>
       </Card>
+
+      {/* Round-by-Round FDI Dental Chart with Longitudinal Diff */}
+      <FollowUpDentalChart
+        followUpId={followUp._id}
+        roundNumber={followUp.roundNumber}
+        initialChart={followUp.dentalChart}
+        previousChart={previousChart}
+        previousLabel={previousRoundLabel}
+        onSaved={(savedChart) =>
+          setFollowUp((prev) => (prev ? { ...prev, dentalChart: savedChart } : prev))
+        }
+      />
 
       {/* Main Layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
