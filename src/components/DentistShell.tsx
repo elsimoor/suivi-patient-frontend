@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  BarChart3,
   ExternalLink,
   LayoutDashboard,
   LogOut,
@@ -52,6 +53,12 @@ const NAV_ITEMS: NavItem[] = [
     href: '/messages',
     icon: MessageSquareText,
     matchPrefix: ['/messages'],
+  },
+  {
+    label: 'Analytics',
+    href: '/analytics',
+    icon: BarChart3,
+    matchPrefix: ['/analytics'],
   },
   {
     label: 'Settings',

@@ -10,8 +10,10 @@ import {
   CheckCircle2,
   CheckSquare,
   Clock,
+  ExternalLink,
   Lock,
   MessageSquare,
+  Star,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { PainTrendChart } from '@/components/PainTrendChart';
@@ -56,6 +58,9 @@ export default function PortalOverviewPage() {
   );
   const latestPain = latestPainSub?.painLevel ?? null;
   const latestPainMeta = latestPain !== null ? getPainMeta(latestPain) : null;
+  const googleReviewUrl = process.env.NEXT_PUBLIC_GOOGLE_REVIEW_URL?.trim() || '';
+  const showGoogleReviewCard =
+    portal.status === 'completed' && (latestPain === null || latestPain <= 3);
 
   const latestDentistMessage = [...messages]
     .reverse()
@@ -342,6 +347,46 @@ export default function PortalOverviewPage() {
           </span>
         </Link>
       </div>
+
+      {/* Calm Google Review Prompt */}
+      {showGoogleReviewCard && (
+        <div className="rounded-2xl border border-teal-200/80 bg-teal-50/40 p-5 dark:border-teal-900/60 dark:bg-teal-950/20">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-teal-700 border border-border dark:text-teal-400">
+                <Star className="h-4 w-4" strokeWidth={1.75} />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">
+                  {googleReviewUrl
+                    ? 'Thank you for completing your recovery!'
+                    : 'Thank you for trusting our care team'}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {googleReviewUrl
+                    ? "We're glad you're feeling well. If you have a moment, sharing your experience on Google helps other patients find caring dental support."
+                    : "We're glad your follow-up is complete and your recovery is going smoothly. Please reach out anytime if you have questions."}
+                </p>
+              </div>
+            </div>
+
+            {googleReviewUrl && (
+              <a
+                href={googleReviewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0"
+              >
+                <Button variant="teal" size="sm" className="w-full sm:w-auto">
+                  <Star className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Leave a Google Review
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </Button>
+              </a>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
