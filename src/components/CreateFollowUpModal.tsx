@@ -21,6 +21,10 @@ import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { createFollowUp } from '@/lib/api';
 import {
+  PROCEDURE_TIMELINES,
+  type ProcedureId,
+} from '@/lib/procedureTimelines';
+import {
   ALL_DENTAL_ANGLES,
   ANGLE_META,
   CARE_CHECKLIST_PRESETS,
@@ -121,6 +125,7 @@ export function CreateFollowUpModal({
   const [loginPassword, setLoginPassword] = useState('');
 
   // Care checklist presets
+  const [selectedProcedure, setSelectedProcedure] = useState<ProcedureId | null>(null);
   const [checklistItems, setChecklistItems] = useState<string[]>([]);
   const [customChecklistTask, setCustomChecklistTask] = useState('');
 
@@ -159,6 +164,7 @@ export function CreateFollowUpModal({
     setEnableLogin(false);
     setLoginUsername('');
     setLoginPassword('');
+    setSelectedProcedure(null);
     setChecklistItems(readDefaultChecklist());
     setCustomChecklistTask('');
     setErrors({});
@@ -177,6 +183,15 @@ export function CreateFollowUpModal({
     setRequestedAngles((prev) =>
       prev.includes(angle) ? prev.filter((a) => a !== angle) : [...prev, angle],
     );
+  };
+
+  const handleApplyProcedurePreset = (procedureId: ProcedureId) => {
+    const preset = PROCEDURE_TIMELINES.find((p) => p.id === procedureId);
+    if (!preset) return;
+    setSelectedProcedure(procedureId);
+    setInstructions(preset.defaultInstructions);
+    setChecklistItems([...preset.defaultChecklist]);
+    toast.success(`${preset.label} preset applied`);
   };
 
   const toggleChecklistPreset = (label: string) => {
@@ -446,6 +461,49 @@ export function CreateFollowUpModal({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Procedure Preset Pill Selector */}
+          <div className="rounded-2xl border border-border bg-surface-muted/30 p-4">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-teal-700 dark:text-teal-400" strokeWidth={1.75} />
+                <span className="text-sm font-medium text-foreground">Procedure Preset</span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  (auto-fills instructions &amp; checklist)
+                </span>
+              </div>
+              {selectedProcedure && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedProcedure(null)}
+                  className="text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {PROCEDURE_TIMELINES.map((proc) => {
+                const active = selectedProcedure === proc.id;
+                return (
+                  <button
+                    key={proc.id}
+                    type="button"
+                    onClick={() => handleApplyProcedurePreset(proc.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                      active
+                        ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-500 dark:text-slate-950'
+                        : 'border-border bg-surface text-muted-foreground hover:border-teal-400 hover:text-foreground',
+                    )}
+                  >
+                    {active && <Check className="h-3 w-3" />}
+                    {proc.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Smart Recurring Check-In Scheduler */}
           <div className="rounded-2xl border border-border bg-surface-muted/30 p-4">
             <div className="mb-2.5 flex items-center gap-2">
@@ -610,7 +668,12 @@ export function CreateFollowUpModal({
               <span className="text-xs text-muted-foreground">{checklistItems.length} selected</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {CARE_CHECKLIST_PRESETS.map((preset) => {
+              {Array.from(
+                new Set([
+                  ...checklistItems.filter((item) => !CARE_CHECKLIST_PRESETS.includes(item)),
+                  ...CARE_CHECKLIST_PRESETS,
+                ]),
+              ).map((preset) => {
                 const active = checklistItems.includes(preset);
                 return (
                   <button

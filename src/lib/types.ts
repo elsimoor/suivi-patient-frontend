@@ -72,6 +72,9 @@ export interface FollowUpMessage {
   text: string;
   createdAt: string;
   read?: boolean;
+  audioUrl?: string | null;
+  durationSec?: number | null;
+  readAt?: string | null;
 }
 
 export interface AnalyticsSummary {
@@ -109,6 +112,8 @@ export interface FollowUp {
   magicToken?: string;
   magicLink?: string;
   magicTokenExpiresAt?: string;
+  portalOpenedAt?: string | null;
+  lastSeenAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -1,9 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
+  CalendarClock,
   CheckSquare,
   Loader2,
   PhoneCall,
@@ -12,6 +13,12 @@ import {
   Square,
 } from 'lucide-react';
 import { usePortalToken } from '@/components/portal/PortalTokenContext';
+import {
+  PROCEDURE_TIMELINES,
+  detectProcedureFromText,
+  getProcedureTimeline,
+  type ProcedureId,
+} from '@/lib/procedureTimelines';
 import { cn, formatDate } from '@/lib/utils';
 
 export default function PortalCarePage() {
@@ -25,16 +32,32 @@ export default function PortalCarePage() {
     handleToggleChecklist,
   } = usePortalToken();
 
+  const portalTitle = (portal as { title?: string } | null)?.title;
+  const detectedProcedure = detectProcedureFromText(
+    [portalTitle, portal?.instructions].filter(Boolean).join(' '),
+  );
+  const [selectedProcedure, setSelectedProcedure] = useState<ProcedureId>(
+    detectedProcedure ?? 'extraction',
+  );
+  const [userPickedProcedure, setUserPickedProcedure] = useState(false);
+
+  useEffect(() => {
+    if (!userPickedProcedure && detectedProcedure) {
+      setSelectedProcedure(detectedProcedure);
+    }
+  }, [detectedProcedure, userPickedProcedure]);
+
   if (!portal) return null;
 
   const base = `/portal/${token}`;
+  const timeline = getProcedureTimeline(selectedProcedure);
 
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-border bg-surface p-5">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            Care Plan & Checklist
+            Care Plan &amp; Checklist
           </h1>
           <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
             {checklistPct}%
@@ -67,6 +90,77 @@ export default function PortalCarePage() {
           <p className="text-sm leading-relaxed text-foreground">{portal.instructions}</p>
         </div>
       )}
+
+      {/* Procedure-Specific Recovery Timeline */}
+      <section className="rounded-2xl border border-border bg-surface p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
+              <CalendarClock className="h-4 w-4" strokeWidth={1.75} />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Recovery Timeline</h2>
+              <p className="text-[11px] text-muted-foreground">{timeline.summary}</p>
+            </div>
+          </div>
+          {detectedProcedure === selectedProcedure && (
+            <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-medium text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+              Matched to your plan
+            </span>
+          )}
+        </div>
+
+        {/* Compact procedure selector pill bar */}
+        <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
+          {PROCEDURE_TIMELINES.map((proc) => {
+            const active = proc.id === selectedProcedure;
+            return (
+              <button
+                key={proc.id}
+                type="button"
+                onClick={() => {
+                  setUserPickedProcedure(true);
+                  setSelectedProcedure(proc.id);
+                }}
+                className={cn(
+                  'shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                  active
+                    ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-500 dark:text-slate-950'
+                    : 'border-border bg-surface-muted/40 text-muted-foreground hover:border-teal-400 hover:text-foreground',
+                )}
+              >
+                {proc.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Phase-by-phase milestones */}
+        <ol className="relative space-y-3 border-l border-border pl-4">
+          {timeline.milestones.map((m, idx) => (
+            <li key={`${timeline.id}-${m.phase}`} className="relative">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'absolute -left-[21px] top-1 flex h-2.5 w-2.5 items-center justify-center rounded-full border border-surface',
+                  idx === 0
+                    ? 'bg-teal-700 dark:bg-teal-500'
+                    : 'bg-border',
+                )}
+              />
+              <div className="rounded-xl border border-border bg-surface-muted/25 px-3.5 py-2.5">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide tabular-nums text-teal-700 dark:text-teal-300">
+                    {m.phase}
+                  </span>
+                  <span className="text-xs font-semibold text-foreground">{m.title}</span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{m.detail}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {checklist.length > 0 && checklistPct === 100 && (
         <motion.div

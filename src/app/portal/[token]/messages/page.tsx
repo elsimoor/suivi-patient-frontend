@@ -1,15 +1,18 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { MessageSquare, Send } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { VoiceMessageButton } from '@/components/VoiceMessageButton';
 import { usePortalToken } from '@/components/portal/PortalTokenContext';
 import { QUICK_QUESTION_CHIPS } from '@/components/portal/portalData';
+import { getMediaUrl, sendPatientVoiceMessage } from '@/lib/api';
 import { cn, formatDate } from '@/lib/utils';
 
 export default function PortalMessagesPage() {
-  const { portal, messages, sendingMsg, handleSendMessage } = usePortalToken();
+  const { token, portal, messages, setMessages, sendingMsg, handleSendMessage } = usePortalToken();
   const [chatText, setChatText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
@@ -27,6 +30,12 @@ export default function PortalMessagesPage() {
     if (ok) {
       setChatText('');
     }
+  };
+
+  const handleSendVoiceMessage = async (audioBlob: Blob, durationSec: number) => {
+    const res = await sendPatientVoiceMessage(token, audioBlob, durationSec);
+    setMessages(res.messages);
+    toast.success('Voice message sent');
   };
 
   const handleQuickQuestionChip = (question: string) => {
@@ -71,10 +80,30 @@ export default function PortalMessagesPage() {
                         : 'rounded-bl-md border border-border bg-surface text-foreground',
                     )}
                   >
-                    <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                    {msg.audioUrl && (
+                      <audio
+                        controls
+                        src={getMediaUrl(msg.audioUrl)}
+                        preload="metadata"
+                        className="h-9 w-56 max-w-full sm:w-64"
+                      />
+                    )}
+                    {msg.text ? (
+                      <p
+                        className={cn(
+                          'whitespace-pre-wrap leading-relaxed',
+                          msg.audioUrl && 'mt-1.5 text-xs opacity-90',
+                        )}
+                      >
+                        {msg.text}
+                      </p>
+                    ) : null}
                   </div>
                   <span className="mt-1 px-1 text-[10px] tabular-nums text-muted-foreground">
                     {isPatient ? 'You' : 'Dental Clinic'} · {formatDate(msg.createdAt, true)}
+                    {msg.audioUrl && msg.durationSec
+                      ? ` · ${Math.floor(msg.durationSec / 60)}:${String(Math.floor(msg.durationSec % 60)).padStart(2, '0')}`
+                      : ''}
                   </span>
                 </div>
               );
@@ -97,13 +126,17 @@ export default function PortalMessagesPage() {
           ))}
         </div>
 
-        <form onSubmit={onSubmit} className="mt-2.5 flex gap-2">
+        <form onSubmit={onSubmit} className="mt-2.5 flex items-center gap-2">
           <Input
             ref={chatInputRef}
             value={chatText}
             onChange={(e) => setChatText(e.target.value)}
             placeholder="Type a message to your dentist..."
             className="flex-1"
+          />
+          <VoiceMessageButton
+            onSend={handleSendVoiceMessage}
+            disabled={sendingMsg}
           />
           <Button type="submit" variant="teal" loading={sendingMsg}>
             <Send className="h-4 w-4" strokeWidth={1.75} />

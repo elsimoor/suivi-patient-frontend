@@ -328,6 +328,33 @@ export async function sendDentistMessage(
   );
 }
 
+function getAudioExtension(mimeType: string): string {
+  const lower = (mimeType || '').toLowerCase();
+  if (lower.includes('mp4')) return 'mp4';
+  if (lower.includes('ogg')) return 'ogg';
+  if (lower.includes('wav')) return 'wav';
+  return 'webm';
+}
+
+export async function sendDentistVoiceMessage(
+  followUpId: string,
+  audioBlob: Blob,
+  durationSec: number,
+): Promise<{ message: FollowUpMessage; messages: FollowUpMessage[] }> {
+  const formData = new FormData();
+  const ext = getAudioExtension(audioBlob.type);
+  formData.append('audio', audioBlob, `voice-${Date.now()}.${ext}`);
+  formData.append('durationSec', String(Math.max(1, Math.round(durationSec))));
+
+  return request<{ message: FollowUpMessage; messages: FollowUpMessage[] }>(
+    `/api/follow-ups/${encodeURIComponent(followUpId)}/messages/voice`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+  );
+}
+
 export async function updateFollowUpChecklist(
   id: string,
   payload: ChecklistActionPayload,
@@ -441,6 +468,26 @@ export async function sendPatientMessage(
       method: 'POST',
       headers: getPatientSessionHeaders(),
       body: JSON.stringify({ text }),
+    },
+  );
+}
+
+export async function sendPatientVoiceMessage(
+  token: string,
+  audioBlob: Blob,
+  durationSec: number,
+): Promise<{ message: FollowUpMessage; messages: FollowUpMessage[] }> {
+  const formData = new FormData();
+  const ext = getAudioExtension(audioBlob.type);
+  formData.append('audio', audioBlob, `voice-${Date.now()}.${ext}`);
+  formData.append('durationSec', String(Math.max(1, Math.round(durationSec))));
+
+  return request<{ message: FollowUpMessage; messages: FollowUpMessage[] }>(
+    `/api/portal/${encodeURIComponent(token)}/messages/voice`,
+    {
+      method: 'POST',
+      headers: getPatientSessionHeaders(),
+      body: formData,
     },
   );
 }

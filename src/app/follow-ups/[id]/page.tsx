@@ -15,6 +15,8 @@ import {
   ChevronDown,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   Mail,
@@ -44,6 +46,7 @@ import { ComparisonViewer } from '@/components/ComparisonViewer';
 import { DentalPhotoLightbox } from '@/components/DentalPhotoLightbox';
 import { FollowUpTimelineBar } from '@/components/FollowUpTimelineBar';
 import { PainTrendChart } from '@/components/PainTrendChart';
+import { VoiceMessageButton } from '@/components/VoiceMessageButton';
 import {
   deleteFollowUp,
   getFollowUp,
@@ -51,6 +54,7 @@ import {
   regenerateFollowUpLink,
   requestNextRound,
   sendDentistMessage,
+  sendDentistVoiceMessage,
   updateFollowUpChecklist,
   updateFollowUpCredentials,
   updateFollowUpStatus,
@@ -73,6 +77,7 @@ import {
   cn,
   formatBytes,
   formatDate,
+  formatRelativeTime,
   getPainMeta,
 } from '@/lib/utils';
 import {
@@ -371,6 +376,13 @@ export default function FollowUpDetailPage() {
     }
   };
 
+  const handleSendDentistVoiceMessage = async (audioBlob: Blob, durationSec: number) => {
+    if (!followUp) return;
+    const res = await sendDentistVoiceMessage(followUp._id, audioBlob, durationSec);
+    setFollowUp((prev) => (prev ? { ...prev, messages: res.messages } : prev));
+    toast.success('Voice message sent to patient');
+  };
+
   const handleAction = async (action: FeedbackAction) => {
     if (!followUp) return;
     const message = feedbackMessage.trim();
@@ -666,6 +678,20 @@ export default function FollowUpDetailPage() {
               <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Magic Link
               </span>
+              {followUp.portalOpenedAt ? (
+                <span
+                  title={`Portal opened ${formatDate(followUp.portalOpenedAt, true)}`}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium tabular-nums text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-300"
+                >
+                  <Eye className="h-3 w-3" strokeWidth={1.75} />
+                  Opened {formatRelativeTime(followUp.portalOpenedAt)}
+                </span>
+              ) : (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  <EyeOff className="h-3 w-3" strokeWidth={1.75} />
+                  Not opened yet
+                </span>
+              )}
               <Input readOnly value={magicUrl} className="h-9 font-mono text-xs" />
             </div>
 
@@ -1045,19 +1071,39 @@ export default function FollowUpDetailPage() {
                         key={msg._id || idx}
                         className={cn('flex flex-col', isDentist ? 'items-end' : 'items-start')}
                       >
-                        <div
-                          className={cn(
-                            'max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm',
-                            isDentist
-                              ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
-                              : 'border border-border bg-surface text-foreground',
-                          )}
-                        >
-                          <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
-                        </div>
-                        <span className="mt-1 px-1 text-[10px] text-muted-foreground">
+                          <div
+                            className={cn(
+                              'max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm',
+                              isDentist
+                                ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
+                                : 'border border-border bg-surface text-foreground',
+                            )}
+                          >
+                            {msg.audioUrl && (
+                              <audio
+                                controls
+                                src={getMediaUrl(msg.audioUrl)}
+                                preload="metadata"
+                                className="h-9 w-56 max-w-full sm:w-64"
+                              />
+                            )}
+                            {msg.text ? (
+                              <p
+                                className={cn(
+                                  'whitespace-pre-wrap leading-relaxed',
+                                  msg.audioUrl && 'mt-1.5 text-xs opacity-90',
+                                )}
+                              >
+                                {msg.text}
+                              </p>
+                            ) : null}
+                          </div>
+                        <span className="mt-1 px-1 text-[10px] tabular-nums text-muted-foreground">
                           {isDentist ? 'You' : followUp.patientName.split(' ')[0]} ·{' '}
                           {formatDate(msg.createdAt, true)}
+                          {msg.audioUrl && msg.durationSec
+                            ? ` · ${Math.floor(msg.durationSec / 60)}:${String(Math.floor(msg.durationSec % 60)).padStart(2, '0')}`
+                            : ''}
                         </span>
                       </div>
                     );
@@ -1065,12 +1111,16 @@ export default function FollowUpDetailPage() {
                 )}
               </div>
 
-              <form onSubmit={handleSendDentistMessage} className="flex gap-2">
+              <form onSubmit={handleSendDentistMessage} className="flex items-center gap-2">
                 <Input
                   value={chatText}
                   onChange={(e) => setChatText(e.target.value)}
                   placeholder="Write a reassuring clinical reply..."
                   className="flex-1"
+                />
+                <VoiceMessageButton
+                  onSend={handleSendDentistVoiceMessage}
+                  disabled={sendingMsg}
                 />
                 <Button type="submit" variant="teal" loading={sendingMsg}>
                   <Send className="h-4 w-4" />
